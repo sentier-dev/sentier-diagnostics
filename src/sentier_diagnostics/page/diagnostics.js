@@ -841,7 +841,7 @@
 
   // The listeners every page of this script shares (issue 40). A page in a host listens to
   // the window (the address), to the reader's colour scheme, and to the document and each
-  // shadow root it sits in or reaches through a slot (changes, loads and animation ends). Were each page
+  // shadow root it sits in or reaches through a slot (changes to its frame or slot assignment). Were each page
   // to listen itself, the window and the document would hold every page a host removed
   // without unmount() for as long as the window is open, its file and its matrix with it, and
   // the browser would record every change to the document once for each of them, and wake
@@ -922,7 +922,7 @@
     var win = global;
     // what a theme switch can change with no change in the document: a transition or an
     // animation of a background, heard where it ends
-    var HEARD = ['load', 'transitionend', 'animationend'];
+    var HEARD = ['load', 'transitionend', 'animationend', 'slotchange'];
     var on = domRelation(win, 'EventTarget', 'addEventListener', true);
     var off = domRelation(win, 'EventTarget', 'removeEventListener', true);
     var pages = []; // a weak reference to each page that joined: {changed, look, address}
@@ -4041,7 +4041,8 @@
     // controls among them, do not stand in for them.
     function related(type, name, call) { return domRelation(win, type, name, call); }
     var parentOf = related('Node', 'parentNode'), typeOf = related('Node', 'nodeType'),
-      slotOf = related('Element', 'assignedSlot'), hostOf = related('ShadowRoot', 'host'),
+      slotOf = related('Element', 'assignedSlot'), shadowOf = related('Element', 'shadowRoot'),
+      hostOf = related('ShadowRoot', 'host'),
       rootNodeOf = related('Node', 'getRootNode', true), rootElementOf = related('Document', 'documentElement'),
       firstOf = related('Document', 'querySelector', true);
     // the element a node is drawn in: its slot where it is slotted, its parent, or the host
@@ -4180,10 +4181,11 @@
           listeners.watch(top);
           node = host;
         }
-        // A slot can draw the page or an ancestor in another tree. Changes to its frame,
-        // including the end of a transition, are visible to a listener in that tree.
+        // A slot can draw the page or an ancestor in another tree. Before it has a slot,
+        // its parent may already have an open shadow root in which a slot will receive it.
+        // A manual assignment raises slotchange there without changing any attribute.
         for (var drawn = root, depth = 0; drawn && ++depth <= WALK_LIMIT; drawn = around(drawn)) {
-          var slot = slotOf(drawn), slotRoot = slot && rootNodeOf(slot);
+          var slot = slotOf(drawn), slotRoot = slot ? rootNodeOf(slot) : shadowOf(parentOf(drawn));
           if (slotRoot && typeOf(slotRoot) === 11 && hostOf(slotRoot)) listeners.watch(slotRoot);
         }
       }
