@@ -841,7 +841,7 @@
 
   // The listeners every page of this script shares (issue 40). A page in a host listens to
   // the window (the address), to the reader's colour scheme, and to the document and each
-  // shadow root it sits in (what changes there, and what finishes loading). Were each page
+  // shadow root it sits in or reaches through a slot (changes, loads and animation ends). Were each page
   // to listen itself, the window and the document would hold every page a host removed
   // without unmount() for as long as the window is open, its file and its matrix with it, and
   // the browser would record every change to the document once for each of them, and wake
@@ -4156,8 +4156,8 @@
     // changed, the document changed (a class or an attribute anywhere, an element put in or
     // taken out, the page itself put in after it was built), a stylesheet finished loading,
     // or a transition or an animation ended (a switch animated over time moves a background
-    // and changes nothing in the document). Watched: the document and every shadow root the
-    // page sits in, for changes, loads and those ends (heard on their way down, as a load
+    // and changes nothing in the document). Watched: the document and each shadow root
+    // the page sits in or reaches through a slot, for changes, loads and those ends (as a load
     // does not leave a shadow root). A look reads only what the
     // scheme is read from (schemeSign), once a frame however much changed, and reads the
     // scheme itself only where that changed. So the page's own probes, and a host's
@@ -4172,18 +4172,21 @@
     function followScheme() {
       var last = schemeSign();
       var listeners = sharedListeners();
-      function tops() { // the document, and each shadow root from the page's out to it
-        var out = [doc];
+      function observe() {
+        listeners.watch(doc);
         for (var node = root, steps = 0; node && ++steps <= WALK_LIMIT; ) {
           var top = rootNodeOf(node), host = top && top !== doc && typeOf(top) === 11 ? hostOf(top) : null;
           if (!host) break;
-          out.push(top);
+          listeners.watch(top);
           node = host;
         }
-        return out;
+        // A slot can draw the page or an ancestor in another tree. Changes to its frame,
+        // including the end of a transition, are visible to a listener in that tree.
+        for (var drawn = root, depth = 0; drawn && ++depth <= WALK_LIMIT; drawn = around(drawn)) {
+          var slot = slotOf(drawn), slotRoot = slot && rootNodeOf(slot);
+          if (slotRoot && typeOf(slotRoot) === 11 && hostOf(slotRoot)) listeners.watch(slotRoot);
+        }
       }
-      // the roots the page sits in now: put in, or moved, it may sit in others than before
-      function observe() { tops().forEach(function (top) { listeners.watch(top); }); }
       entry = {
         changed: function () { present(); keepDrawer(); },
         look: function () {

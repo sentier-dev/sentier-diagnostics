@@ -2407,6 +2407,49 @@ test('the walk around the page follows the tree, not what a host\'s names put in
   assert.ok(asked <= 50000);
 });
 
+// Only notify observers and listeners registered on the shadow root containing the frame.
+for (const [change, wrapped] of [['mutation', false], ['transitionend', false], ['mutation', true], ['transitionend', true]]) {
+  const where = wrapped ? 'inside a slotted wrapper' : 'directly in the slot';
+  test('a page ' + where + ' follows a shadow frame on ' + change + ' (issue 48)', () => {
+    const watched = new Map(), ends = new Map();
+    class Observer {
+      constructor(react) { this.react = react; }
+      observe(top) { watched.set(top, this.react); }
+      disconnect() { watched.clear(); }
+    }
+    const card = new dom.FakeNode('x-card'), frame = new dom.FakeNode('div'), slot = new dom.FakeNode('slot');
+    const shadow = {
+      nodeType: 11, host: card,
+      addEventListener(type, react, capture) { if (capture) ends.set(type, react); },
+    };
+    const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+      manual: true,
+      globals: { MutationObserver: Observer },
+      before({ main, themed, document }) {
+        main.removeChild(themed);
+        main.appendChild(card);
+        const assigned = wrapped ? new dom.FakeNode('section') : themed;
+        if (wrapped) assigned.appendChild(themed);
+        card.appendChild(assigned);
+        assigned.assignedSlot = slot;
+        themed.getRootNode = card.getRootNode = () => document;
+        frame.parentNode = shadow;
+        frame.appendChild(slot);
+        slot.getRootNode = frame.getRootNode = () => shadow;
+        frame.bg = 'rgb(255, 255, 255)';
+      },
+    });
+    assert.equal(host.dark(), false);
+    frame.bg = 'rgb(17, 17, 17)';
+    if (change === 'mutation') {
+      watched.get(shadow)?.([{ type: 'attributes', attributeName: 'class', target: frame }]);
+    } else {
+      ends.get(change)?.({ type: change, target: frame });
+    }
+    assert.equal(host.dark(), true, 'the slotted page follows without another document change');
+  });
+}
+
 test('a host that animates its switch is followed where the transition or animation ends (review of #46)', () => {
   // a transition moves the body's background and changes nothing in the document: no look is
   // asked for until it ends, and then one is
