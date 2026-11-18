@@ -154,6 +154,17 @@ test('a page with a file of fixes offers them beside the chain, and opens on the
   assert.equal(d.context.location.hash, '');
 });
 
+test('a fix that allows any movement in its reach describes exactly what was checked', () => {
+  const d = drawn('a built set that is a state', 'set=c', (p) => {
+    const claim = p.fixes.fixes.find((f) => f.id === 'c').claim;
+    claim.text = 'Values in the listed datasets may move.';
+    Object.assign(claim.scope[0], { expect: 'may', direction: 'any', largest: null });
+  });
+  const said = d.byId['step-said'].textContent;
+  assert.match(said, /1 value moved within the stated reach/);
+  assert.match(said, /1 value not claimed/);
+});
+
 test('a page with no file of fixes shows no choice of them', () => {
   const p = pageOf('fixes that need others');
   const d = dom.page(p.data, undefined, { standalone: true, globals: { SENTIER_DIAGNOSTICS_MATRIX: p.matrix } });

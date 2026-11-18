@@ -1685,11 +1685,13 @@ test('in a run, the steps where nothing moved and nothing was judged fold into o
   shown.open(runAddress(calm, 0, 2));
   const folded = tagged(shown.byId['step-said'], 'DETAILS');
   assert.equal(folded.length, 1);
-  assert.match(folded[0].textContent, /^Steps 0 and 1: nothing moved in any of them, as each claims\./);
+  assert.match(folded[0].textContent, /^Steps 0 and 1: nothing moved in any of them\./);
+  assert.match(folded[0].textContent, /No movement was counted\./);
+  assert.doesNotMatch(folded[0].textContent, /as each claims|Nothing moved, as claimed/);
   for (const k of [0, 1]) assert.ok(folded[0].textContent.includes('Step ' + k + ': ' + calm.steps[k].label), 'each is still there to open');
   assert.ok(!folded[0].textContent.includes('Step 2: '), 'the step that moved stays outside');
   assert.ok(shown.byId['step-said'].textContent.includes('Step 2: ' + calm.steps[2].label));
-  // a quiet step without a claim folds too, and the line no longer says each one claims it
+  // a quiet step without a claim folds too
   const unclaimed = JSON.parse(JSON.stringify(calm));
   unclaimed.steps[1].claim = null;
   for (const block of Object.values(unclaimed.counts.steps[unclaimed.steps[1].id])) block.verdicts = null;
