@@ -2522,16 +2522,21 @@ test('a page in a card slotted into a panel follows the panel\'s frame, two shad
 
 // A custom element around the page that no script has defined yet: `defined` makes it one,
 // with a shadow tree whose frame is dark and whose slot takes the page, as a constructor
-// does; nothing in the document changes. `registry` stands in for window.customElements.
-function latePage(registry) {
+// does; nothing in the document changes. `registry` stands in for window.customElements;
+// `own` is the element's registry where it has one (a shadow root's scoped registry), `is`
+// makes it a built-in element it customizes, and `outer` puts it in another element of the
+// same name that the window's registry never defines.
+function latePage(registry, options = {}) {
   const watched = new Map();
   class Observer {
     constructor(react) { this.react = react; }
     observe(top) { watched.set(top, this.react); }
     disconnect() { watched.clear(); }
   }
-  const late = new dom.FakeNode('x-late');
-  late.localName = 'x-late';
+  const late = new dom.FakeNode(options.is ? 'section' : 'x-late');
+  late.localName = options.is ? 'section' : 'x-late';
+  if (options.is) late.setAttribute('is', options.is);
+  if (options.own) late.customElementRegistry = options.own;
   let doc = null;
   let isDefined = false;
   late.matches = (selector) => {
@@ -2543,7 +2548,14 @@ function latePage(registry) {
     globals: { MutationObserver: Observer, ...(registry ? { customElements: registry } : {}) },
     before({ main, themed, document }) {
       main.removeChild(themed);
-      main.appendChild(late);
+      if (options.outer) {
+        const outer = new dom.FakeNode('x-late');
+        outer.localName = 'x-late';
+        outer.matches = () => true;
+        outer.getRootNode = () => document;
+        main.appendChild(outer);
+        outer.appendChild(late);
+      } else main.appendChild(late);
       late.appendChild(themed);
       themed.getRootNode = late.getRootNode = () => document;
       doc = document;
@@ -2581,6 +2593,43 @@ test('a page in a custom element a script defines after the page mounted follows
   assert.ok(page.watched.has(page.shadow), 'and its shadow tree is watched from then on');
   page.watched.get(page.shadow)([]);
   assert.deepEqual(asked, ['x-late'], 'each name is waited for once');
+});
+
+// a registry that answers whenDefined as a browser does: once its name is defined
+function registryOf() {
+  const asked = [], waiting = {};
+  return {
+    asked,
+    whenDefined(name) { asked.push(name); return new Promise((resolve) => { waiting[name] = resolve; }); },
+    define(name) { waiting[name](); },
+  };
+}
+
+test('a custom element made in a shadow root with a registry of its own is waited for there, and a customized built-in by its `is` (review of #54)', async () => {
+  // scoped: the window's registry never says the element is defined; its own does
+  const windowRegistry = registryOf(), own = registryOf();
+  const scoped = latePage(windowRegistry, { own });
+  assert.deepEqual([windowRegistry.asked, own.asked], [[], ['x-late']], 'waited for in its own registry');
+  scoped.defined();
+  own.define('x-late');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scoped.host.dark(), true, 'defined there: the page follows');
+  // the same name, waited for in each registry: an element of the window's around one of its own
+  const outerWindow = registryOf(), inner = registryOf();
+  const nested = latePage(outerWindow, { own: inner, outer: true });
+  assert.deepEqual([outerWindow.asked, inner.asked], [['x-late'], ['x-late']], 'once in each registry');
+  nested.defined();
+  inner.define('x-late');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nested.host.dark(), true);
+  // <section is="x-framed">: defined by the name in `is`, not by its own
+  const builtins = registryOf();
+  const builtin = latePage(builtins, { is: 'x-framed' });
+  assert.deepEqual(builtins.asked, ['x-framed']);
+  builtin.defined();
+  builtins.define('x-framed');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(builtin.host.dark(), true);
 });
 
 test('a browser with no custom elements, or a registry that refuses the name, leaves the page as it was (issue 53)', () => {
