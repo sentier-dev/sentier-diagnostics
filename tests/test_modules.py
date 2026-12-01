@@ -737,6 +737,21 @@ class Page(unittest.TestCase):
         for said in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(said, script)
 
+    def test_the_script_reads_a_document_and_its_globals_only_as_the_dom_holds_them(self):
+        """A document gives its named elements ahead of its members, and a window its elements
+        for the names nothing else holds (issue 47). The script reads a document through `DOC`
+        or `related`, and a global through `globalOf` or behind `Array.isArray`. The tests'
+        stand-in shadows only the members the script uses today, so a new plain read would pass
+        them all: it is refused here, in the code (comments aside)."""
+        script = page.assets()["diagnostics.js"].read_text(encoding="utf-8")
+        code = re.sub(r"/\*.*?\*/", "", script, flags=re.DOTALL)
+        code = "\n".join(re.sub(r"(^|\s)//.*$", "", line) for line in code.splitlines())
+        self.assertEqual(re.findall(r"\b(?:doc|document|owner|ownerDocument)\.[A-Za-z_$]+", code), [])
+        held = re.sub(r"\bwin\.(SENTIER_DIAGNOSTICS\w*) = globalOf\(win, '\1'\)", "", code)
+        held = re.sub(r"Array\.isArray\(win\.(SENTIER_DIAGNOSTICS\w*)\) \? win\.\1 :", "", held)
+        self.assertEqual(re.findall(r"\bwin\.SENTIER_DIAGNOSTICS\w*", held), [])
+        self.assertGreater(len(re.findall(r"globalOf\(win, '", code)), 5)  # the reads it holds are there
+
     def test_a_text_cannot_end_the_script_element(self):
         text = page.as_script("X", {"title": "</script><script>alert(1)</script>"})
         self.assertNotIn("</", text)
