@@ -841,7 +841,8 @@
 
   // The listeners every page of this script shares (issue 40). A page in a host listens to
   // the window (the address), to the reader's colour scheme, and to the document and each
-  // shadow root it sits in or reaches through a slot (changes to its frame or slot assignment). Were each page
+  // shadow root it sits in or is drawn in through a slot (what changes there, what finishes
+  // loading, and which elements its slots take). Were each page
   // to listen itself, the window and the document would hold every page a host removed
   // without unmount() for as long as the window is open, its file and its matrix with it, and
   // the browser would record every change to the document once for each of them, and wake
@@ -921,7 +922,8 @@
     if (shared) return shared;
     var win = global;
     // what a theme switch can change with no change in the document: a transition or an
-    // animation of a background, heard where it ends
+    // animation of a background, heard where it ends, and a slot given other elements by
+    // hand (slot.assign(), issue 48), heard in the shadow root the slot is in
     var HEARD = ['load', 'transitionend', 'animationend', 'slotchange'];
     var on = domRelation(win, 'EventTarget', 'addEventListener', true);
     var off = domRelation(win, 'EventTarget', 'removeEventListener', true);
@@ -4157,9 +4159,10 @@
     // changed, the document changed (a class or an attribute anywhere, an element put in or
     // taken out, the page itself put in after it was built), a stylesheet finished loading,
     // or a transition or an animation ended (a switch animated over time moves a background
-    // and changes nothing in the document). Watched: the document and each shadow root
-    // the page sits in or reaches through a slot, for changes, loads and those ends (as a load
-    // does not leave a shadow root). A look reads only what the
+    // and changes nothing in the document). Watched: the document, every shadow root the
+    // page sits in, and every shadow root a slot draws the page or an element around it in
+    // (issue 48), for changes, loads and those ends (heard on their way down, as a load does
+    // not leave a shadow root), and for a slot given other elements. A look reads only what the
     // scheme is read from (schemeSign), once a frame however much changed, and reads the
     // scheme itself only where that changed. So the page's own probes, and a host's
     // observer that answers them, end after one look. Not seen: a rule a host adds or edits
@@ -4173,6 +4176,7 @@
     function followScheme() {
       var last = schemeSign();
       var listeners = sharedListeners();
+      // the roots the page stands in now: put in, or moved, it may stand in others than before
       function observe() {
         listeners.watch(doc);
         for (var node = root, steps = 0; node && ++steps <= WALK_LIMIT; ) {
@@ -4181,12 +4185,15 @@
           listeners.watch(top);
           node = host;
         }
-        // A slot can draw the page or an ancestor in another tree. Before it has a slot,
-        // its parent may already have an open shadow root in which a slot will receive it.
-        // A manual assignment raises slotchange there without changing any attribute.
+        // A slot draws the page, or an element around it, in another tree: a card's frame in
+        // the card's shadow tree switches there, and a transition there ends there, and
+        // neither leaves it. An element's slot is always in its parent's open shadow root,
+        // and an element in no slot may be given one there, by name or by hand (slot.assign(),
+        // which changes nothing in the document but raises slotchange in that root): so for
+        // each element out from the page, its parent's open shadow root is watched.
         for (var drawn = root, depth = 0; drawn && ++depth <= WALK_LIMIT; drawn = around(drawn)) {
-          var slot = slotOf(drawn), slotRoot = slot ? rootNodeOf(slot) : shadowOf(parentOf(drawn));
-          if (slotRoot && typeOf(slotRoot) === 11 && hostOf(slotRoot)) listeners.watch(slotRoot);
+          var slots = shadowOf(parentOf(drawn));
+          if (slots && typeOf(slots) === 11 && hostOf(slots)) listeners.watch(slots);
         }
       }
       entry = {
