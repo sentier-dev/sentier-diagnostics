@@ -145,7 +145,8 @@ function body(scripts) {
   return root;
 }
 
-// `options`: {standalone, attributes, globals, fetch, protocol, scripts, hash, search, historyState}
+// `options`: {standalone, attributes, globals, fetch, protocol, scripts, hash, search, historyState,
+// before}; `before(document, window)` runs before the script, as a host's page is there first
 function page(data, breakdowns, options) {
   options = options || {};
   const scripts = options.scripts || {};
@@ -195,6 +196,7 @@ function page(data, breakdowns, options) {
   if (options.globals && breakdowns) context.SENTIER_DIAGNOSTICS_BREAKDOWNS = breakdowns;
   context.window = context;
   vm.createContext(context);
+  if (options.before) options.before(document, context);
   vm.runInContext(fs.readFileSync(path.join(PAGE, 'diagnostics.js'), 'utf8'), context, { filename: 'diagnostics.js' });
   const byName = {};
   root.childNodes.forEach((n) => { if (n.getAttribute('data-sd')) byName[n.getAttribute('data-sd')] = n; });
