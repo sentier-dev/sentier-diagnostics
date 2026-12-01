@@ -842,7 +842,8 @@
   // The listeners every page of this script shares (issue 40). A page in a host listens to
   // the window (the address), to the reader's colour scheme, and to the document and each
   // shadow root it sits in or is drawn in through a slot (what changes there, what finishes
-  // loading, and which elements its slots take). Were each page
+  // loading, and which elements its slots take), and it waits for the custom elements around
+  // it that are not yet defined. Were each page
   // to listen itself, the window and the document would hold every page a host removed
   // without unmount() for as long as the window is open, its file and its matrix with it, and
   // the browser would record every change to the document once for each of them, and wake
@@ -929,6 +930,7 @@
     var off = domRelation(win, 'EventTarget', 'removeEventListener', true);
     var pages = []; // a weak reference to each page that joined: {changed, look, address}
     var tops = []; // a weak reference to the document and each shadow root watched
+    var awaited = Object.create(null); // the name of each custom element waited for, once
     var observer = null, reader = null, armed = false, queued = false;
     var frame = function (f) { if (win.requestAnimationFrame) win.requestAnimationFrame(f); else f(); };
     // the pages still held; those collected are forgotten here. A page unmounted while the
@@ -999,6 +1001,14 @@
         tops.push(weakly(top));
         if (observer) observer.observe(top, WATCHED);
         HEARD.forEach(function (type) { on(top, type, later, true); });
+      },
+      // a custom element around a page, not yet defined: defined, it may draw the page in a
+      // shadow tree of its own, which changes nothing in the document (issue 53). A look once
+      // it is, for every page; each name is waited for once, whichever pages wait for it.
+      defined: function (name) {
+        if (!name || awaited[name]) return;
+        awaited[name] = true;
+        try { win.customElements.whenDefined(name).then(later, function () {}); } catch (error) { /* no registry */ }
       }
     };
     return shared;
@@ -4044,7 +4054,8 @@
     function related(type, name, call) { return domRelation(win, type, name, call); }
     var parentOf = related('Node', 'parentNode'), typeOf = related('Node', 'nodeType'),
       slotOf = related('Element', 'assignedSlot'), shadowOf = related('Element', 'shadowRoot'),
-      hostOf = related('ShadowRoot', 'host'),
+      hostOf = related('ShadowRoot', 'host'), matchesOf = related('Element', 'matches', true),
+      nameOf = related('Element', 'localName'),
       rootNodeOf = related('Node', 'getRootNode', true), rootElementOf = related('Document', 'documentElement'),
       firstOf = related('Document', 'querySelector', true);
     // the element a node is drawn in: its slot where it is slotted, its parent, or the host
@@ -4162,7 +4173,8 @@
     // and changes nothing in the document). Watched: the document, every shadow root the
     // page sits in, and every shadow root a slot draws the page or an element around it in
     // (issue 48), for changes, loads and those ends (heard on their way down, as a load does
-    // not leave a shadow root), and for a slot given other elements. A look reads only what the
+    // not leave a shadow root), and for a slot given other elements; and every custom element
+    // around the page not yet defined, until it is (issue 53). A look reads only what the
     // scheme is read from (schemeSign), once a frame however much changed, and reads the
     // scheme itself only where that changed. So the page's own probes, and a host's
     // observer that answers them, end after one look. Not seen: a rule a host adds or edits
@@ -4190,10 +4202,14 @@
         // neither leaves it. An element's slot is always in its parent's open shadow root,
         // and an element in no slot may be given one there, by name or by hand (slot.assign(),
         // which changes nothing in the document but raises slotchange in that root): so for
-        // each element out from the page, its parent's open shadow root is watched.
+        // each element out from the page, its parent's open shadow root is watched. A custom
+        // element a script defines after the page mounted gets its shadow tree, and draws the
+        // page in it, as it is defined: nothing in the document changes, and its slotchange is
+        // in a root nobody watched yet. So each one not yet defined is waited for.
         for (var drawn = root, depth = 0; drawn && ++depth <= WALK_LIMIT; drawn = around(drawn)) {
           var slots = shadowOf(parentOf(drawn));
           if (slots && typeOf(slots) === 11 && hostOf(slots)) listeners.watch(slots);
+          if (matchesOf(drawn, ':not(:defined)')) listeners.defined(nameOf(drawn));
         }
       }
       entry = {
