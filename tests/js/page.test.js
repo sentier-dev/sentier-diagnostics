@@ -2407,6 +2407,119 @@ test('the walk around the page follows the tree, not what a host\'s names put in
   assert.ok(asked <= 50000);
 });
 
+// A card may distribute the page itself or a wrapper around it. Only the observer and
+// event listeners on the card's shadow root hear the events delivered below.
+function slottedPage(wrapped, initial = 'frame slot') {
+  const watched = new Map(), ends = new Map();
+  class Observer {
+    constructor(react) { this.react = react; }
+    observe(top) { watched.set(top, this.react); }
+    disconnect() { watched.clear(); }
+  }
+  const card = new dom.FakeNode('x-card'), frame = new dom.FakeNode('div');
+  const light = new dom.FakeNode('slot'), dark = new dom.FakeNode('slot');
+  const shadow = {
+    nodeType: 11, host: card,
+    addEventListener(type, react, capture) { if (capture) ends.set(type, react); },
+  };
+  card.shadowRoot = shadow;
+  frame.parentNode = light.parentNode = shadow;
+  frame.appendChild(dark);
+  light.getRootNode = dark.getRootNode = frame.getRootNode = () => shadow;
+  frame.bg = initial === 'frame slot' ? 'rgb(255, 255, 255)' : 'rgb(17, 17, 17)';
+  let assigned;
+  const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+    manual: true,
+    globals: { MutationObserver: Observer },
+    before({ main, themed, document }) {
+      main.removeChild(themed);
+      main.appendChild(card);
+      assigned = wrapped ? new dom.FakeNode('section') : themed;
+      if (wrapped) assigned.appendChild(themed);
+      card.appendChild(assigned);
+      if (initial === 'frame slot') assigned.assignedSlot = dark;
+      if (initial === 'light slot') assigned.assignedSlot = light;
+      themed.getRootNode = card.getRootNode = () => document;
+    },
+  });
+  return {
+    host, frame,
+    mutate() { watched.get(shadow)?.([{ type: 'attributes', attributeName: 'class', target: frame }]); },
+    event(type) { ends.get(type)?.({ type, target: type === 'slotchange' ? dark : frame }); },
+    assign() { assigned.assignedSlot = dark; },
+  };
+}
+
+for (const wrapped of [false, true]) {
+  for (const change of ['mutation', 'transitionend']) {
+    const where = wrapped ? 'inside a slotted wrapper' : 'directly in the slot';
+    test('a page ' + where + ' follows a shadow frame on ' + change + ' (issue 48)', () => {
+      const page = slottedPage(wrapped);
+      assert.equal(page.host.dark(), false);
+      page.frame.bg = 'rgb(17, 17, 17)';
+      if (change === 'mutation') page.mutate();
+      else page.event(change);
+      assert.equal(page.host.dark(), true, 'the slotted page follows without another document change');
+    });
+  }
+}
+for (const initial of ['light slot', 'unassigned']) {
+  test('a page follows a slotchange from ' + initial + ' into a dark frame (issue 48)', () => {
+    const page = slottedPage(true, initial);
+    assert.equal(page.host.dark(), false);
+    page.assign();
+    page.event('slotchange');
+    assert.equal(page.host.dark(), true);
+  });
+}
+
+test('a page in a card slotted into a panel follows the panel\'s frame, two shadow trees out (issue 48)', () => {
+  // the card draws the page in its own shadow tree, on no background of its own; the panel
+  // draws the card in its frame, in the panel's shadow tree: the page hears that tree too
+  const watched = new Map(), ends = new Map();
+  class Observer {
+    constructor(react) { this.react = react; }
+    observe(top) { watched.set(top, this.react); }
+    disconnect() { watched.clear(); }
+  }
+  const shadowOf = (host) => {
+    const top = { nodeType: 11, host, addEventListener(type, react, capture) { if (capture) ends.set(top.name + ' ' + type, react); } };
+    host.shadowRoot = top;
+    return top;
+  };
+  const panel = new dom.FakeNode('x-panel'), card = new dom.FakeNode('x-card');
+  const panelTree = shadowOf(panel), cardTree = shadowOf(card);
+  panelTree.name = 'panel'; cardTree.name = 'card';
+  const frame = new dom.FakeNode('div'), panelSlot = new dom.FakeNode('slot'), cardSlot = new dom.FakeNode('slot');
+  frame.appendChild(panelSlot);
+  frame.parentNode = panelTree;
+  cardSlot.parentNode = cardTree;
+  frame.getRootNode = panelSlot.getRootNode = () => panelTree;
+  cardSlot.getRootNode = () => cardTree;
+  frame.bg = 'rgb(255, 255, 255)';
+  const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+    manual: true,
+    globals: { MutationObserver: Observer },
+    before({ main, themed, document }) {
+      main.removeChild(themed);
+      main.appendChild(panel);
+      panel.appendChild(card);
+      card.appendChild(themed);
+      themed.assignedSlot = cardSlot;
+      card.assignedSlot = panelSlot;
+      themed.getRootNode = card.getRootNode = panel.getRootNode = () => document;
+    },
+  });
+  assert.equal(host.dark(), false);
+  assert.ok(watched.has(cardTree) && watched.has(panelTree), 'both trees the page is drawn in are watched');
+  frame.bg = 'rgb(17, 17, 17)';
+  watched.get(panelTree)([{ type: 'attributes', attributeName: 'class', target: frame }]);
+  assert.equal(host.dark(), true, 'a class on the panel\'s frame');
+  frame.bg = 'rgb(255, 255, 255)';
+  ends.get('panel transitionend')({ type: 'transitionend', target: frame });
+  assert.equal(host.dark(), false, 'and back, where the panel\'s transition ends');
+});
+
 test('a host that animates its switch is followed where the transition or animation ends (review of #46)', () => {
   // a transition moves the body's background and changes nothing in the document: no look is
   // asked for until it ends, and then one is
@@ -3345,7 +3458,7 @@ test('a page a host removed without unmount() is let go once nothing holds it, a
   drawn.changed();
   assert.equal(drawn.listeners.hashchange.length, 0);
   assert.deepEqual(observers[0].watched, [], 'the document is watched no more');
-  ['load', 'transitionend', 'animationend'].forEach((type) => assert.equal((drawn.documentListeners[type] || []).length, 0, type));
+  ['load', 'transitionend', 'animationend', 'slotchange'].forEach((type) => assert.equal((drawn.documentListeners[type] || []).length, 0, type));
   assert.equal(listening(lists), 0, 'nor the reader\'s colour scheme');
   assert.ok(drawn.context.SENTIER_DIAGNOSTICS_WAITERS.every((ref) => ref.deref() === undefined), 'no page is held waiting');
   // the scripts left in the head call nothing
@@ -3392,7 +3505,7 @@ test('the pages of a window share one observer, one listener of each kind and on
   assert.equal(observers.length, 1);
   assert.equal(observers[0].watched.length, 1, 'the document watched once');
   assert.equal(drawn.listeners.hashchange.length, 1);
-  ['load', 'transitionend', 'animationend'].forEach((type) => assert.equal(drawn.documentListeners[type].length, 1, type));
+  ['load', 'transitionend', 'animationend', 'slotchange'].forEach((type) => assert.equal(drawn.documentListeners[type].length, 1, type));
   assert.equal(listening(lists), 1);
   for (let n = 0; n < 100; n++) observers[0].react([{ type: 'attributes' }]);
   assert.equal(frames.length, 1, 'a hundred changes, one look for every page');
