@@ -4074,8 +4074,11 @@
       if (up && typeOf(up) === 11) up = hostOf(up);
       return up && typeOf(up) === 1 ? up : null;
     }
-    // the name an element is defined by: its own, or the one in `is` for a built-in element
-    // it customizes (<div is="x-frame">)
+    // the name an element is defined by: its own, or for a built-in element it customizes
+    // (<div is="x-frame">) the one in its `is` attribute. One a script made with
+    // createElement('div', {is: 'x-frame'}) has no such attribute: the DOM gives its name
+    // only in the element's markup, which the page does not read (it handles no markup), so
+    // it is not waited for (SPEC 10).
     function definedAs(node) {
       var name = nameOf(node);
       return name && name.indexOf('-') < 0 ? attributeOf(node, 'is') : name;
