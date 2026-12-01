@@ -752,7 +752,7 @@ class Page(unittest.TestCase):
         self.assertEqual(re.findall(r"\b(?:doc|document|owner|ownerDocument)\s*(?:\?\.|\.|\[)", code), [])
         held = re.sub(r"\bwin\.(SENTIER_DIAGNOSTICS\w*) = globalOf\(win, '\1'\)", "", code)
         held = re.sub(r"Array\.isArray\(win\.(SENTIER_DIAGNOSTICS\w*)\) \? win\.\1 :", "", held)
-        window = r"\b(?:win|global|window|globalThis|self)\s*(?:\?\.|\.|\[\s*['\"])\s*SENTIER_\w*"
+        window = r"\b(?:win|global|window|globalThis|self)\s*(?:\?\.|\.|\[\s*['\"`])\s*SENTIER_\w*"
         self.assertEqual(re.findall(window, held), [])
         self.assertGreater(len(re.findall(r"globalOf\(win, '", code)), 5)  # the reads it holds are there
 

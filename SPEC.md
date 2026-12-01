@@ -558,10 +558,10 @@ scripts it writes beside a page start their list where the name holds no list, a
 their own address the same way. A host that hands the page a global sets it on the window
 (`window.SENTIER_DIAGNOSTICS = …`, or `var` at the top of a classic script of its own): a
 `let` or `const` at the top of a script, and a `var` at the top of a module
-(`<script type="module">`), is no property of the window, and the page does not see it. The element
-the page mounts into is the `<div>` `page.body` writes, or one like it: a `<form>` marked
-`data-sentier-diagnostics` would give its controls' names ahead of its own members (a
-control named `querySelector`), and the page reads its own element as a plain one.
+(`<script type="module">`), are no properties of the window, and the page does not see
+them. The element the page mounts into is the `<div>` `page.body` writes, or one like it: a
+`<form>` marked `data-sentier-diagnostics` would give its controls' names ahead of its own
+members (a control named `querySelector`), and the page reads its own element as a plain one.
 
 **The style is scoped.** Every rule of `diagnostics.css` is under `.sentier-diagnostics`;
 it sets no font, nothing on `:root`, `html` or `body`, and resets inside its root what a
