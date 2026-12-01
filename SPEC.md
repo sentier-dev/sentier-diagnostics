@@ -604,14 +604,15 @@ belongs to (the window's, or a shadow root's own) and by its name (for a built-i
 it customizes, the name in its `is` attribute): a script that defines it after the page
 mounted gives it its shadow tree then, and nothing in the document changes. Not seen, as
 nothing in the DOM tells of them: a shadow root a script attaches later to an element
-already defined, or to a plain one; a registry a script gives a shadow root later
-(`registry.initialize(root)`); and a customized built-in a script made with
-`createElement(name, {is})`, which has no `is` attribute to read its name from. It looks
-once a frame at most, and it reads the tokens again only where they, the computed
-`color-scheme`, the reader's scheme or what a translucent ground shows changed (it reads
-what is around the page only where the ground as written may have alpha), so that a host's
-observer that answers the page's reading sets off no other. A rule a site changes through
-the CSS object model alone changes nothing the page can see.
+already defined, or to a plain one, and a registry a script gives a shadow root later
+(`registry.initialize(root)`). Nor a customized built-in a script made with
+`createElement(name, {is})`: it has no `is` attribute, and the DOM gives its name only in
+the element's markup, which the page does not read. It looks once a frame at most, and it
+reads the tokens again only where they, the computed `color-scheme`, the reader's scheme or
+what a translucent ground shows changed (it reads what is around the page only where the
+ground as written may have alpha), so that a host's observer that answers the page's
+reading sets off no other. A rule a site changes through the CSS object model alone changes
+nothing the page can see.
 
 **A host lets the body be wide.** The matrix needs the page's width, and a site that caps
 the children of an article at a reading measure (`.prose > * { max-width: 44rem }`) caps
