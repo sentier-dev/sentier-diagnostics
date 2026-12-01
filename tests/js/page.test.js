@@ -2459,6 +2459,182 @@ test('a host that animates its switch is followed where the transition or animat
   assert.equal(named({}, { meta: 'dark' }, ['documentElement']).dark(), true);
 });
 
+test('a host\'s document with elements named after its members: the page mounts, draws, sets its title, keeps the focus and puts its scripts in the head (issue 47)', () => {
+  // A document gives its named elements ahead of its own members: with an <img
+  // name="createElement"> in it, document.createElement is that image, and an assignment to a
+  // name it gives (title) is dropped. The DOM's own members stay on its prototypes.
+  const own = new WeakMap(); // what the prototypes hold for a document whose names stand in
+  const ownOf = (node) => (own.has(node) ? own.get(node) : node);
+  const by = (name) => function (...args) { return ownOf(this)[name].apply(this, args); };
+  class EventTarget {}
+  EventTarget.prototype.addEventListener = by('addEventListener');
+  EventTarget.prototype.removeEventListener = by('removeEventListener');
+  class Document {}
+  ['createElement', 'createTextNode', 'querySelectorAll'].forEach((name) => { Document.prototype[name] = by(name); });
+  ['head', 'body', 'activeElement', 'readyState', 'defaultView'].forEach((name) => {
+    Object.defineProperty(Document.prototype, name, { get() { return ownOf(this)[name]; } });
+  });
+  Object.defineProperty(Document.prototype, 'title', { get() { return ownOf(this).title; }, set(value) { ownOf(this).title = value; } });
+  const NAMES = ['createElement', 'createTextNode', 'querySelectorAll', 'head', 'body', 'activeElement', 'readyState',
+    'defaultView', 'title', 'addEventListener', 'removeEventListener'];
+  const standIn = (document, img, kept) => {
+    own.set(document, kept);
+    NAMES.forEach((name) => Object.defineProperty(document, name, { get: () => img, set: () => {}, configurable: true }));
+  };
+  // `kept`: what the document's own members say, where a case differs from the stand-in's
+  const named = (data, options = {}, keep = {}) => {
+    const kept = {}, img = new dom.FakeNode('img');
+    const drawn = dom.page(data, undefined, {
+      ...options,
+      globals: { EventTarget, Document, ...(options.globals || {}) },
+      before: (document) => {
+        NAMES.forEach((name) => { kept[name] = document[name]; });
+        Object.assign(kept, { readyState: 'loading', body: new dom.FakeNode('body') }, keep); // the script runs while the host loads
+        standIn(document, img, kept);
+        if (options.inert) options.inert(kept.querySelectorAll('[data-sentier-diagnostics]')[0]);
+      },
+    });
+    return { drawn, kept, img, loaded: () => (drawn.documentListeners.DOMContentLoaded || []).forEach(([react]) => react({})) };
+  };
+  const { drawn, kept, img, loaded } = named(example(), { standalone: true });
+  assert.equal(drawn.root.getAttribute('data-sd-mounted'), null, 'not mounted before the document has loaded');
+  loaded();
+  assert.equal(drawn.byId['load-error'].textContent, '');
+  assert.ok(gridRows(drawn).length > 0);
+  assert.equal(gridRows(drawn).length, gridRows(dom.page(example())).length);
+  assert.equal(kept.title, example().title, 'the title set through the document\'s own setter');
+  assert.equal(img.childNodes.length, 0);
+  // the focus, read through the document's own activeElement, stays on the heading sorted by
+  const climate = () => drawn.byId['grid-table'].querySelectorAll('th[scope="col"]').find((th) => (th.getAttribute('title') || '').indexOf('Climate') === 0).querySelector('button[type="button"]');
+  kept.activeElement = climate();
+  climate().dispatch('click', {});
+  assert.equal(climate().focused, true);
+  // and goes back to the row an item was opened from, once the item is closed
+  const row = gridRows(drawn)[1];
+  kept.activeElement = row;
+  row.dispatch('click', {});
+  drawn.changed(); // the hashchange the page's own address sets off
+  assert.equal(drawn.byId.item.hidden, false);
+  row.focused = false;
+  drawn.byId['item-close'].dispatch('click', {});
+  assert.equal(row.focused, true);
+  // a page of its own that cannot draw its file says so in the title
+  const broken = example(); broken.counts.total = null;
+  const refused = named(broken, { standalone: true });
+  refused.loaded();
+  assert.equal(refused.kept.title, 'Diagnostics');
+  // the scripts of the matrix and of the fixes go in the document's own head, or its body
+  // where it has no head
+  for (const [keep, where] of [[{}, 'head'], [{ head: null }, 'body']]) {
+    const later = named(local(), { attributes: { 'data-sd-matrix': 'matrix.js', 'data-sd-fixes': 'fixes.js' } }, keep);
+    later.loaded();
+    const scripts = later.kept[where].querySelectorAll('script[src]');
+    assert.deepEqual(scripts.map((s) => s.getAttribute('src')).sort(), ['fixes.js', 'matrix.js'], where);
+    assert.equal(later.img.childNodes.length, 0, where);
+    later.drawn.context.SENTIER_DIAGNOSTICS_MATRIX = full();
+    scripts.find((s) => s.getAttribute('src') === 'matrix.js').onload();
+    assert.equal(gridRows(later.drawn).length, 10, where);
+  }
+  // the host's tokens, read on probes and, where the browser writes a colour no other way, on
+  // a canvas, both made through the document's own createElement
+  const probed = named(example(), { globals: browserStyles({ '--ink': 'light-dark(#eee, #1d232a)' }) });
+  probed.loaded();
+  assert.equal(probed.drawn.root.getAttribute('data-sd-scheme'), 'dark', 'the probe resolves light-dark()');
+  const vars = { '--ink': 'color(srgb 0.949 0.949 0.949)' };
+  const drawnOnCanvas = named(example(), { globals: { getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] || '' }) } },
+    { createElement: (tag) => (tag === 'canvas' ? canvasOf().createElement() : new dom.FakeNode(tag)) });
+  drawnOnCanvas.loaded();
+  assert.equal(drawnOnCanvas.drawn.root.getAttribute('data-sd-scheme'), 'dark', 'the canvas reads color()');
+  // a root a host built from a <template>: its document has no window, and the page draws in
+  // the window's document, whatever an element of the inert one is named
+  const inert = Object.create(Document.prototype);
+  standIn(inert, new dom.FakeNode('img'), { defaultView: null, createElement: () => { throw new Error('an inert document draws nothing here'); } });
+  const built = named(example(), { inert: (root) => { root.ownerDocument = inert; } });
+  built.loaded();
+  assert.equal(built.drawn.byId['load-error'].textContent, '');
+  assert.ok(gridRows(built.drawn).length > 0);
+});
+
+test('an element the window gives for the name of a global is not that global: the page reads what a script set (issue 47)', () => {
+  // A window gives its elements with an id for the names nothing else holds: a host that keeps
+  // the matrix in <script id="SENTIER_DIAGNOSTICS_MATRIX" type="application/json"> makes
+  // window.SENTIER_DIAGNOSTICS_MATRIX that element until a script sets the global.
+  const element = new dom.FakeNode('script');
+  const names = (...list) => (document, window) => {
+    const given = Object.create(Object.getPrototypeOf(window));
+    list.forEach((name) => { given[name] = element; });
+    Object.setPrototypeOf(window, given);
+  };
+  const said = (drawn) => drawn.byId['matrix-said'].textContent;
+  for (const data of [example, local]) {
+    assert.equal(said(dom.page(data(), undefined, { before: names('SENTIER_DIAGNOSTICS_MATRIX') })), said(dom.page(data())), data.name);
+  }
+  // a script beside the page that sets the global is taken; one that sets nothing holds no matrix
+  const later = () => dom.page(local(), undefined, { attributes: { 'data-sd-matrix': 'matrix.js' }, before: names('SENTIER_DIAGNOSTICS_MATRIX') });
+  const set = later();
+  set.context.SENTIER_DIAGNOSTICS_MATRIX = full();
+  set.head.querySelector('script[src]').onload();
+  assert.equal(gridRows(set).length, 10);
+  const unset = later();
+  unset.head.querySelector('script[src]').onload();
+  assert.match(said(unset), /matrix\.js holds no matrix/);
+  // a form the window gives for the breakdowns, with a control named after one: no breakdown
+  const form = new dom.FakeNode('form');
+  form['p01-fix-1.json'] = new dom.FakeNode('input');
+  const opened = (options) => { const drawn = dom.page(example(), undefined, options); drawn.open('sd.item=p01'); return drawn.text(); };
+  assert.equal(opened({ before: (document, window) => { Object.setPrototypeOf(window, Object.assign(Object.create(Object.getPrototypeOf(window)), { SENTIER_DIAGNOSTICS_BREAKDOWNS: form })); } }), opened({}));
+  // no data of its own: a page of its own offers to open a file
+  const none = dom.page(undefined, undefined, { standalone: true, before: names('SENTIER_DIAGNOSTICS', 'SENTIER_DIAGNOSTICS_BREAKDOWNS') });
+  assert.equal(none.byId['load-error'].textContent, '');
+  assert.equal(none.byId['load-choose'].hidden, false);
+  // a file of fixes the window names is no file of fixes
+  const fixesOf = (drawn) => [drawn.byId.mode.hidden, drawn.text()];
+  assert.deepEqual(fixesOf(dom.page(local(), undefined, { before: names('SENTIER_DIAGNOSTICS_FIXES') })), fixesOf(dom.page(local())));
+  // the lists every page of the window shares are the window's own
+  const keyed = dom.page(example(), undefined, { before: names('SENTIER_DIAGNOSTICS_KEYS', 'SENTIER_DIAGNOSTICS_WAITERS') });
+  for (const name of ['SENTIER_DIAGNOSTICS_KEYS', 'SENTIER_DIAGNOSTICS_WAITERS']) {
+    assert.ok(Object.prototype.hasOwnProperty.call(keyed.context, name), name);
+    assert.notEqual(keyed.context[name], element, name);
+  }
+});
+
+test('the scripts beside a page add to their own list, at their own address, whatever the host\'s elements are named (issue 47)', (t) => {
+  // the scripts as the Python writes them (page.matrix_script, page.fixes_script)
+  let written;
+  try {
+    written = require('node:child_process').execFileSync('python3', ['-c', [
+      'from sentier_diagnostics import page',
+      'print(page.matrix_script({"m": 1}), end="")',
+      'print(page.fixes_script({"f": 1}), end="")',
+    ].join('\n')], { env: { ...process.env, PYTHONPATH: path.join(__dirname, '..', '..', 'src') }, encoding: 'utf8' });
+  } catch (error) {
+    t.skip('no python3 to write the scripts: ' + error.message.split('\n')[0]);
+    return;
+  }
+  const [matrixScript, fixesScript] = written.split(/(?<=\n)/);
+  const element = { tagName: 'DIV' }; // an element whose id is the list's name
+  const run = (text, src) => {
+    const script = { src }, image = { src: 'file:///host/picture.png' };
+    class Document {}
+    Object.defineProperty(Document.prototype, 'currentScript', { get() { return script; } });
+    const document = Object.create(Document.prototype);
+    Object.defineProperty(document, 'currentScript', { value: image }); // an <img name="currentScript">
+    const window = Object.create({ SENTIER_DIAGNOSTICS_MATRICES: element, SENTIER_DIAGNOSTICS_FIXES_FILES: element });
+    Object.assign(window, { document, Document });
+    window.window = window;
+    require('node:vm').createContext(window);
+    return { window, again: (more, at) => { script.src = at; require('node:vm').runInContext(more, window); } , first: () => require('node:vm').runInContext(text, window) };
+  };
+  for (const [text, list, key, value] of [[matrixScript, 'SENTIER_DIAGNOSTICS_MATRICES', 'matrix', { m: 1 }], [fixesScript, 'SENTIER_DIAGNOSTICS_FIXES_FILES', 'fixes', { f: 1 }]]) {
+    const host = run(text, 'file:///page/one.js');
+    host.first();
+    assert.ok(Object.prototype.hasOwnProperty.call(host.window, list), list);
+    assert.deepEqual(JSON.parse(JSON.stringify(host.window[list])), [{ src: 'file:///page/one.js', [key]: value }], list);
+    host.again(text, 'file:///page/two.js'); // a second page's script adds to the same list
+    assert.deepEqual(JSON.parse(JSON.stringify(host.window[list].map((entry) => entry.src))), ['file:///page/one.js', 'file:///page/two.js'], list);
+  }
+});
+
 test('the reader\'s scheme alone is followed: a token in light-dark() resolves anew, its text unchanged (review of #34)', () => {
   // the host's ink is light-dark(#1d232a, #eee) and its root takes both schemes: the text the
   // page reads of the token stays the same, and only the reader's switch says it changed

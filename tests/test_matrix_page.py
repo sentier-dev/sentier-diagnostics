@@ -195,8 +195,11 @@ class Body(unittest.TestCase):
             script = (where.parent / "matrix.js").read_text(encoding="utf-8")
             # an entry of the list: the address the script was loaded from, and the matrix
             head = (
-                "(window.SENTIER_DIAGNOSTICS_MATRICES = window.SENTIER_DIAGNOSTICS_MATRICES || []).push("
-                '{"src": document.currentScript ? document.currentScript.src : null, "matrix": '
+                "(window.SENTIER_DIAGNOSTICS_MATRICES = Array.isArray(window.SENTIER_DIAGNOSTICS_MATRICES)"
+                " ? window.SENTIER_DIAGNOSTICS_MATRICES : []).push("
+                '{"src": (function (own) { var s = own && own.get ? own.get.call(document) : '
+                "document.currentScript; return s ? s.src : null; })"
+                '(Object.getOwnPropertyDescriptor(Document.prototype, "currentScript")), "matrix": '
             )
             self.assertTrue(script.startswith(head), script[:200])
             self.assertTrue(script.endswith("});\n"), script[-20:])

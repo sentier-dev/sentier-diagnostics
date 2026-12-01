@@ -548,6 +548,14 @@ site may hold it anywhere, even twice. The site loads `diagnostics.js` and
 that draws it later marks it `="manual"` and calls `SentierDiagnostics.mount(element,
 {data})`). `data-sd-base` names where the files it loads lie, and `title=False` leaves the
 heading to the site. The script sets the document's title only on a page of its own.
+It uses the host's document through the DOM's own members (it makes its elements, finds
+its roots, waits for the document to load, reads the focus, puts a script in the head and
+sets the title), so that an element of the host named after one of them (an
+`<img name="createElement">`) does not stand in for it. It takes a global it reads
+(`SENTIER_DIAGNOSTICS`, `SENTIER_DIAGNOSTICS_MATRIX` and the others) only where a script
+set it, never an element the window gives for that name (one whose id is the name); the
+scripts it writes beside a page start their list where the name holds no list, and find
+their own address the same way.
 
 **The style is scoped.** Every rule of `diagnostics.css` is under `.sentier-diagnostics`;
 it sets no font, nothing on `:root`, `html` or `body`, and resets inside its root what a
