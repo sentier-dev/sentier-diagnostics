@@ -930,7 +930,8 @@
     var off = domRelation(win, 'EventTarget', 'removeEventListener', true);
     var pages = []; // a weak reference to each page that joined: {changed, look, address}
     var tops = []; // a weak reference to the document and each shadow root watched
-    var awaited = Object.create(null); // the name of each custom element waited for, once
+    // for each registry waited on, the names waited for in it, each once
+    var awaited = typeof WeakMap === 'function' ? new WeakMap() : null;
     var observer = null, reader = null, armed = false, queued = false;
     var frame = function (f) { if (win.requestAnimationFrame) win.requestAnimationFrame(f); else f(); };
     // the pages still held; those collected are forgotten here. A page unmounted while the
@@ -1003,12 +1004,18 @@
         HEARD.forEach(function (type) { on(top, type, later, true); });
       },
       // a custom element around a page, not yet defined: defined, it may draw the page in a
-      // shadow tree of its own, which changes nothing in the document (issue 53). A look once
-      // it is, for every page; each name is waited for once, whichever pages wait for it.
-      defined: function (name) {
-        if (!name || awaited[name]) return;
-        awaited[name] = true;
-        try { win.customElements.whenDefined(name).then(later, function () {}); } catch (error) { /* no registry */ }
+      // shadow tree of its own, which changes nothing in the document (issue 53). It is
+      // defined in its own registry: the window's, or that of the shadow root it was made in
+      // (a scoped registry), of which the window's says nothing. A look once it is, for every
+      // page; each name is waited for once in each registry, whichever pages wait for it.
+      defined: function (registry, name) {
+        try {
+          var names = awaited.get(registry);
+          if (!names) awaited.set(registry, names = Object.create(null));
+          if (!name || names[name]) return;
+          names[name] = true;
+          registry.whenDefined(name).then(later, function () {});
+        } catch (error) { /* no registry */ }
       }
     };
     return shared;
@@ -4055,7 +4062,8 @@
     var parentOf = related('Node', 'parentNode'), typeOf = related('Node', 'nodeType'),
       slotOf = related('Element', 'assignedSlot'), shadowOf = related('Element', 'shadowRoot'),
       hostOf = related('ShadowRoot', 'host'), matchesOf = related('Element', 'matches', true),
-      nameOf = related('Element', 'localName'),
+      nameOf = related('Element', 'localName'), attributeOf = related('Element', 'getAttribute', true),
+      registryOf = related('Element', 'customElementRegistry'),
       rootNodeOf = related('Node', 'getRootNode', true), rootElementOf = related('Document', 'documentElement'),
       firstOf = related('Document', 'querySelector', true);
     // the element a node is drawn in: its slot where it is slotted, its parent, or the host
@@ -4065,6 +4073,12 @@
       var up = slotOf(node) || parentOf(node);
       if (up && typeOf(up) === 11) up = hostOf(up);
       return up && typeOf(up) === 1 ? up : null;
+    }
+    // the name an element is defined by: its own, or the one in `is` for a built-in element
+    // it customizes (<div is="x-frame">)
+    function definedAs(node) {
+      var name = nameOf(node);
+      return name && name.indexOf('-') < 0 ? attributeOf(node, 'is') : name;
     }
     function backgroundOf(node) {
       var style = win.getComputedStyle ? win.getComputedStyle(node) : null;
@@ -4209,7 +4223,7 @@
         for (var drawn = root, depth = 0; drawn && ++depth <= WALK_LIMIT; drawn = around(drawn)) {
           var slots = shadowOf(parentOf(drawn));
           if (slots && typeOf(slots) === 11 && hostOf(slots)) listeners.watch(slots);
-          if (matchesOf(drawn, ':not(:defined)')) listeners.defined(nameOf(drawn));
+          if (matchesOf(drawn, ':not(:defined)')) listeners.defined(registryOf(drawn) || win.customElements, definedAs(drawn));
         }
       }
       entry = {
