@@ -2520,6 +2520,83 @@ test('a page in a card slotted into a panel follows the panel\'s frame, two shad
   assert.equal(host.dark(), false, 'and back, where the panel\'s transition ends');
 });
 
+// A custom element around the page that no script has defined yet: `defined` makes it one,
+// with a shadow tree whose frame is dark and whose slot takes the page, as a constructor
+// does; nothing in the document changes. `registry` stands in for window.customElements.
+function latePage(registry) {
+  const watched = new Map();
+  class Observer {
+    constructor(react) { this.react = react; }
+    observe(top) { watched.set(top, this.react); }
+    disconnect() { watched.clear(); }
+  }
+  const late = new dom.FakeNode('x-late');
+  late.localName = 'x-late';
+  let doc = null;
+  let isDefined = false;
+  late.matches = (selector) => {
+    if (selector !== ':not(:defined)') throw new SyntaxError('not a selector this stand-in knows: ' + selector);
+    return !isDefined;
+  };
+  const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+    manual: true,
+    globals: { MutationObserver: Observer, ...(registry ? { customElements: registry } : {}) },
+    before({ main, themed, document }) {
+      main.removeChild(themed);
+      main.appendChild(late);
+      late.appendChild(themed);
+      themed.getRootNode = late.getRootNode = () => document;
+      doc = document;
+    },
+  });
+  const shadow = { nodeType: 11, host: late, addEventListener() {} };
+  return {
+    host, watched, shadow,
+    // a change in the document, as the observer reports it
+    changed() { watched.get(doc)([{ type: 'attributes', attributeName: 'class', target: host.body }]); },
+    defined() {
+      const frame = new dom.FakeNode('div'), slot = new dom.FakeNode('slot');
+      frame.appendChild(slot);
+      frame.parentNode = shadow;
+      frame.bg = 'rgb(17, 17, 17)';
+      late.shadowRoot = shadow;
+      host.themed.assignedSlot = slot;
+      isDefined = true;
+    },
+  };
+}
+
+test('a page in a custom element a script defines after the page mounted follows the frame it is drawn in then (issue 53)', async () => {
+  const asked = [];
+  let define;
+  const page = latePage({ whenDefined(name) { asked.push(name); return new Promise((resolve) => { define = resolve; }); } });
+  assert.equal(page.host.dark(), false, 'not yet defined: the page stands on the body');
+  assert.deepEqual(asked, ['x-late'], 'the element around the page is waited for');
+  page.changed();
+  assert.deepEqual(asked, ['x-late'], 'once, however often the page looks');
+  page.defined();
+  define();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(page.host.dark(), true, 'defined: the page follows the frame it is now drawn in');
+  assert.ok(page.watched.has(page.shadow), 'and its shadow tree is watched from then on');
+  page.watched.get(page.shadow)([]);
+  assert.deepEqual(asked, ['x-late'], 'each name is waited for once');
+});
+
+test('a browser with no custom elements, or a registry that refuses the name, leaves the page as it was (issue 53)', () => {
+  for (const registry of [null, { whenDefined() { throw new SyntaxError('not a valid custom element name'); } },
+    { whenDefined: () => Promise.reject(new SyntaxError('not a valid custom element name')) }]) {
+    const page = latePage(registry);
+    assert.equal(page.host.themed.getAttribute('data-sd-mounted'), '', 'mounted');
+    assert.equal(page.host.themed.querySelector('[data-sd="content"]').hidden, false, 'and drawn');
+    assert.ok(page.host.themed.querySelector('[data-sd="grid-table"]').querySelectorAll('tr[data-item]').length > 0);
+    assert.equal(page.host.dark(), false);
+    page.host.body.bg = 'rgb(17, 17, 17)';
+    page.changed();
+    assert.equal(page.host.dark(), true, 'and it follows a switch in the document as before');
+  }
+});
+
 test('a host that animates its switch is followed where the transition or animation ends (review of #46)', () => {
   // a transition moves the body's background and changes nothing in the document: no look is
   // asked for until it ends, and then one is
