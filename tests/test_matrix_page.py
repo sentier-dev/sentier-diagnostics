@@ -238,6 +238,22 @@ def rules_of(css: str) -> list[tuple[str, str]]:
     return found
 
 
+def selector_list(selectors):
+    """The selectors of a list, split at its own commas and not at those inside :is(), :not() and
+    the like, which belong to one selector."""
+    parts, depth, start = [], 0, 0
+    for at, char in enumerate(selectors):
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(selectors[start:at])
+            start = at + 1
+    parts.append(selectors[start:])
+    return parts
+
+
 class ScopedStyle(unittest.TestCase):
     """The style a site loads overrides none of the site's own rules (SPEC 10)."""
 
@@ -248,9 +264,15 @@ class ScopedStyle(unittest.TestCase):
         rules = rules_of(self.css)
         self.assertGreater(len(rules), 50)
         for selectors, context in rules:
-            for one in selectors.split(","):
+            for one in selector_list(selectors):
                 with self.subTest(one.strip()):
                     self.assertTrue(one.strip().startswith(".sentier-diagnostics"), (one, context))
+
+    def test_a_comma_inside_parentheses_belongs_to_one_selector(self):
+        self.assertEqual(
+            [one.strip() for one in selector_list(".a :is(b, c:not(.d, .e)), .f [g=\"h,i\"]")],
+            [".a :is(b, c:not(.d, .e))", '.f [g="h,i"]'],
+        )
 
     def test_no_font_no_root_no_body(self):
         bare = re.sub(r"/\*.*?\*/", "", self.css, flags=re.DOTALL)

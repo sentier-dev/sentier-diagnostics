@@ -1975,7 +1975,10 @@ test('host styles stop at the page: every rule weighs two ids more, and resets b
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = [...rules.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@'));
   assert.ok(selectors.length > 100);
-  for (const one of selectors.flatMap((s) => s.split(','))) assert.ok(one.trim().startsWith(ROOT), one.trim());
+  // a list splits at its own commas, not at those inside :is() or :not(), which belong to one selector
+  const list = (s) => { const out = []; let depth = 0; let start = 0; [...s].forEach((c, i) => { if ('(['.includes(c)) depth += 1; else if (')]'.includes(c)) depth -= 1; else if (c === ',' && depth === 0) { out.push(s.slice(start, i)); start = i + 1; } }); out.push(s.slice(start)); return out; };
+  assert.deepEqual(list('.a :is(b, c), .d').map((s) => s.trim()), ['.a :is(b, c)', '.d']);
+  for (const one of selectors.flatMap(list)) assert.ok(one.trim().startsWith(ROOT), one.trim());
   const rule = (selector) => { const at = rules.indexOf(selector + ' {'); assert.ok(at >= 0, selector); return rules.slice(at, rules.indexOf('}', at)); };
   const button = rule(ROOT + ' button');
   for (const said of ['min-height: 0', 'width: auto', 'border-radius: 0', 'text-transform: none', 'letter-spacing: normal', 'font: inherit']) assert.ok(button.includes(said), said);
