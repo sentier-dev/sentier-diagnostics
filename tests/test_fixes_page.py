@@ -316,8 +316,11 @@ class PageWithFixes(unittest.TestCase):
     after it has drawn (SPEC 16.8); `sentier-diagnostics page --fixes` does the same."""
 
     HEAD = (
-        "(window.SENTIER_DIAGNOSTICS_FIXES_FILES = window.SENTIER_DIAGNOSTICS_FIXES_FILES || []).push("
-        '{"src": document.currentScript ? document.currentScript.src : null, "fixes": '
+        "(window.SENTIER_DIAGNOSTICS_FIXES_FILES = Array.isArray(window.SENTIER_DIAGNOSTICS_FIXES_FILES)"
+        " ? window.SENTIER_DIAGNOSTICS_FIXES_FILES : []).push("
+        '{"src": (function (own) { var s = own && own.get ? own.get.call(document) : '
+        "document.currentScript; return s ? s.src : null; })"
+        '(Object.getOwnPropertyDescriptor(Document.prototype, "currentScript")), "fixes": '
     )
 
     def test_the_fixes_go_beside_the_page_and_the_page_names_them(self):

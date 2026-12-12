@@ -59,25 +59,36 @@ def as_script(name: str, value) -> str:
     return f"window.{name} = {_json(value)};\n"
 
 
+def _list(name: str) -> str:
+    """The list a script beside a page adds its entry to: the window's, where a script started
+    it, or a new one. Only a list is taken: a window gives its elements for the names nothing
+    else holds, so an element whose id is the list's name is that global until a script sets
+    it (issue 47)."""
+    return f"(window.{name} = Array.isArray(window.{name}) ? window.{name} : [])"
+
+
+#: The address a script beside a page was loaded from, read through the document's own
+#: getter: a document gives its named elements ahead of its members, so with an image named
+#: currentScript in the host's document, `document.currentScript` is that image (issue 47).
+_SOURCE = (
+    "(function (own) { var s = own && own.get ? own.get.call(document) : document.currentScript; "
+    'return s ? s.src : null; })(Object.getOwnPropertyDescriptor(Document.prototype, "currentScript"))'
+)
+
+
 def matrix_script(matrix: Mapping) -> str:
     """A matrix as the script beside a page: it adds an entry to the list of matrices handed
     to the pages of a document (`SENTIER_DIAGNOSTICS_MATRICES`) rather than setting one
     global: the address the script was loaded from and the matrix. A page takes the entry of
     the script it names, so that two pages in one host each take the matrix of their own file."""
-    return (
-        "(window.SENTIER_DIAGNOSTICS_MATRICES = window.SENTIER_DIAGNOSTICS_MATRICES || []).push("
-        f'{{"src": document.currentScript ? document.currentScript.src : null, "matrix": {_json(matrix)}}});\n'
-    )
+    return f'{_list("SENTIER_DIAGNOSTICS_MATRICES")}.push({{"src": {_SOURCE}, "matrix": {_json(matrix)}}});\n'
 
 
 def fixes_script(f: Mapping) -> str:
     """A file of fixes as the script beside a page, as `matrix_script` writes a matrix: an entry
     added to `SENTIER_DIAGNOSTICS_FIXES_FILES`, the address the script was loaded from and the
     file, so that a page takes the fixes of the script it names and never another page's."""
-    return (
-        "(window.SENTIER_DIAGNOSTICS_FIXES_FILES = window.SENTIER_DIAGNOSTICS_FIXES_FILES || []).push("
-        f'{{"src": document.currentScript ? document.currentScript.src : null, "fixes": {_json(f)}}});\n'
-    )
+    return f'{_list("SENTIER_DIAGNOSTICS_FIXES_FILES")}.push({{"src": {_SOURCE}, "fixes": {_json(f)}}});\n'
 
 
 def _read(name: str) -> str:

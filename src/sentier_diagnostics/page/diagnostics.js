@@ -570,9 +570,10 @@
       // to sRGB as a canvas draws it, where a ground is laid over what is behind it
       if (lin) rgb = lin.map(function (v) { return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); });
       alpha = alphaOf(m[5]);
-    } else if (text && doc && doc.createElement) {
+    } else if (text && doc) {
       try {
-        var canvas = doc.createElement('canvas');
+        var canvas = DOC.make(doc, 'canvas');
+        if (!canvas) return null;
         canvas.width = canvas.height = 1;
         var context = canvas.getContext('2d');
         var taken = ['#010203', '#fdfeff'].map(function (over) {
@@ -855,7 +856,9 @@
 
   // The listeners every page of this script shares (issue 40). A page in a host listens to
   // the window (the address), to the reader's colour scheme, and to the document and each
-  // shadow root it sits in (what changes there, and what finishes loading). Were each page
+  // shadow root it sits in or is drawn in through a slot (what changes there, what finishes
+  // loading, and which elements its slots take), and it waits for the custom elements around
+  // it that are not yet defined. Were each page
   // to listen itself, the window and the document would hold every page a host removed
   // without unmount() for as long as the window is open, its file and its matrix with it, and
   // the browser would record every change to the document once for each of them, and wake
@@ -875,8 +878,7 @@
   // the host name of its address. Without the prototype (no DOM, as in the tests' stand-in),
   // the plain property. Null where the call throws or the node has no such thing.
   function domRelation(win, type, name, call) {
-    var proto = win && win[type] && win[type].prototype, own = null;
-    try { own = proto ? Object.getOwnPropertyDescriptor(proto, name) : null; } catch (error) { own = null; }
+    var own = domOwn(win, type, name);
     var read = own && (call ? own.value : own.get);
     return function (node) {
       if (!node) return null;
@@ -888,17 +890,63 @@
       } catch (error) { return null; }
     };
   }
+  // the descriptor of a member on the prototype of `type` in the window `win`, or null
+  function domOwn(win, type, name) {
+    var proto = win && win[type] && win[type].prototype;
+    try { return proto ? Object.getOwnPropertyDescriptor(proto, name) || null : null; } catch (error) { return null; }
+  }
+  // A node's property set as the DOM itself sets it, through the prototype's setter: a
+  // document with an image named title drops an assignment to document.title, and keeps the
+  // title it had. Without the prototype, the plain assignment; nothing where it throws.
+  function domWriter(win, type, name) {
+    var own = domOwn(win, type, name), write = own && own.set;
+    return function (node, value) {
+      if (!node) return;
+      try {
+        if (typeof write === 'function') write.call(node, value);
+        else node[name] = value;
+      } catch (error) { /* left as it was */ }
+    };
+  }
+  // What the page uses of a document, as the DOM holds it (issue 47). A document gives its
+  // named elements ahead of its own members: with an image named createElement in the host's
+  // document, document.createElement is that image and the page draws nothing; one named
+  // querySelectorAll, or addEventListener while the document loads, and it never mounts.
+  var DOC = {
+    make: domRelation(global, 'Document', 'createElement', true),
+    text: domRelation(global, 'Document', 'createTextNode', true),
+    all: domRelation(global, 'Document', 'querySelectorAll', true),
+    head: domRelation(global, 'Document', 'head'),
+    body: domRelation(global, 'Document', 'body'),
+    focused: domRelation(global, 'Document', 'activeElement'),
+    state: domRelation(global, 'Document', 'readyState'),
+    view: domRelation(global, 'Document', 'defaultView'),
+    title: domWriter(global, 'Document', 'title'),
+    on: domRelation(global, 'EventTarget', 'addEventListener', true),
+    of: domRelation(global, 'Node', 'ownerDocument')
+  };
+  // A global the page reads, where a script set it: the window's own property. A window gives
+  // its elements for the names nothing else holds, so an element whose id is
+  // SENTIER_DIAGNOSTICS_MATRIX (a <script type="application/json"> a host keeps the matrix in)
+  // is window.SENTIER_DIAGNOSTICS_MATRIX until a script sets it; an element is never a file,
+  // a list or a map of keys (issue 47).
+  function globalOf(win, name) {
+    try { return win && Object.prototype.hasOwnProperty.call(win, name) ? win[name] : undefined; } catch (error) { return undefined; }
+  }
 
   function sharedListeners() {
     if (shared) return shared;
     var win = global;
     // what a theme switch can change with no change in the document: a transition or an
-    // animation of a background, heard where it ends
-    var HEARD = ['load', 'transitionend', 'animationend'];
+    // animation of a background, heard where it ends, and a slot given other elements by
+    // hand (slot.assign(), issue 48), heard in the shadow root the slot is in
+    var HEARD = ['load', 'transitionend', 'animationend', 'slotchange'];
     var on = domRelation(win, 'EventTarget', 'addEventListener', true);
     var off = domRelation(win, 'EventTarget', 'removeEventListener', true);
     var pages = []; // a weak reference to each page that joined: {changed, look, address}
     var tops = []; // a weak reference to the document and each shadow root watched
+    // for each registry waited on, the names waited for in it, each once
+    var awaited = typeof WeakMap === 'function' ? new WeakMap() : null;
     var observer = null, reader = null, armed = false, queued = false;
     var frame = function (f) { if (win.requestAnimationFrame) win.requestAnimationFrame(f); else f(); };
     // the pages still held; those collected are forgotten here. A page unmounted while the
@@ -969,6 +1017,20 @@
         tops.push(weakly(top));
         if (observer) observer.observe(top, WATCHED);
         HEARD.forEach(function (type) { on(top, type, later, true); });
+      },
+      // a custom element around a page, not yet defined: defined, it may draw the page in a
+      // shadow tree of its own, which changes nothing in the document (issue 53). It is
+      // defined in its own registry: the window's, or that of the shadow root it was made in
+      // (a scoped registry), of which the window's says nothing. A look once it is, for every
+      // page; each name is waited for once in each registry, whichever pages wait for it.
+      defined: function (registry, name) {
+        try {
+          var names = awaited.get(registry);
+          if (!names) awaited.set(registry, names = Object.create(null));
+          if (!name || names[name]) return;
+          names[name] = true;
+          registry.whenDefined(name).then(later, function () {});
+        } catch (error) { /* no registry */ }
       }
     };
     return shared;
@@ -1546,7 +1608,8 @@
     given = given || {};
     // the document the page lives in: its root's, but for a root a host built from a
     // <template>, whose document is inert (no window) until the host puts it in the page's
-    var doc = root.ownerDocument && root.ownerDocument.defaultView ? root.ownerDocument : global.document;
+    var owner = DOC.of(root);
+    var doc = owner && DOC.view(owner) ? owner : global.document;
     var win = global;
     var standalone = root.getAttribute('data-sd-standalone') !== null;
     var base = root.getAttribute('data-sd-base') || '';
@@ -1564,7 +1627,7 @@
 
     function q(name) { return root.querySelector('[data-sd="' + name + '"]'); }
     function el(tag, props, children) {
-      var node = doc.createElement(tag);
+      var node = DOC.make(doc, tag);
       if (props) {
         Object.keys(props).forEach(function (key) {
           var value = props[key];
@@ -1577,7 +1640,7 @@
       }
       (children || []).forEach(function (child) {
         if (child === null || child === undefined) return;
-        node.appendChild(typeof child === 'string' ? doc.createTextNode(child) : child);
+        node.appendChild(typeof child === 'string' ? DOC.text(doc, child) : child);
       });
       return node;
     }
@@ -1766,7 +1829,7 @@
 
     function renderHeader() {
       sayWords();
-      if (standalone) doc.title = D.title;
+      if (standalone) DOC.title(doc, D.title);
       q('title').textContent = D.title;
       q('about').textContent = D.about || '';
       var states = clear(q('states'));
@@ -2312,7 +2375,7 @@
     }
     function loadFixes() {
       if (given.fixes) { takeFixes(given.fixes); return; }
-      var hostFixes = win.SENTIER_DIAGNOSTICS_FIXES || null;
+      var hostFixes = globalOf(win, 'SENTIER_DIAGNOSTICS_FIXES') || null;
       if (hostFixes && !fixesProblem(hostFixes, D, M)) { takeFixes(hostFixes); return; }
       var name = root.getAttribute('data-sd-fixes');
       if (!name) { if (hostFixes) takeFixes(hostFixes); return; } // refused, and said why
@@ -2325,7 +2388,7 @@
       fixesSaid();
       askedAgain();
       if (/\.js$/.test(name)) {
-        var script = doc.createElement('script');
+        var script = DOC.make(doc, 'script');
         script.setAttribute('src', base + name);
         // the script stays in the head once it has run: it calls the page weakly, as the
         // matrix script does (issue 40)
@@ -2335,7 +2398,7 @@
           else refuseFixes(name + ' holds no file of fixes');
         });
         script.onerror = hold(function () { refuseFixes(name + ' is not beside the page'); });
-        (doc.head || doc.body || root).appendChild(script);
+        (DOC.head(doc) || DOC.body(doc) || root).appendChild(script);
         return;
       }
       if (!/^https?:$/.test(win.location.protocol)) { refuseFixes(name + ' is read over http only; `sentier-diagnostics page --fixes` writes it beside the page as a script'); return; }
@@ -2979,7 +3042,7 @@
       button.sdSort = sort;
       button.addEventListener('click', function () {
         if (released) return;
-        var focused = doc.activeElement === button;
+        var focused = DOC.focused(doc) === button;
         view.sort = sortIs(sort) ? WORST : sort;
         view.limit = PAGE;
         renderGrid();
@@ -3262,7 +3325,7 @@
       var row = rowById(id);
       var drawer = q('item');
       if (!row) { closeItem(); return; }
-      if (drawer.hidden) lastFocus = doc.activeElement || null;
+      if (drawer.hidden) lastFocus = DOC.focused(doc) || null;
       view.open = row.id;
       drawer.hidden = false;
       drawer.setAttribute('aria-label', row.name);
@@ -3535,7 +3598,7 @@
     }
     // the address a name beside the page is loaded from, as a script's `src` reads it
     function addressOf(name) {
-      var a = doc.createElement('a');
+      var a = DOC.make(doc, 'a');
       a.setAttribute('href', base + name);
       return a.href || base + name;
     }
@@ -3547,7 +3610,7 @@
     // for it.
     function loadMatrix() {
       if (given.matrix) { takeMatrix(given.matrix); return; }
-      var hostMatrix = D.tier === 'counts' ? null : win.SENTIER_DIAGNOSTICS_MATRIX || null;
+      var hostMatrix = D.tier === 'counts' ? null : globalOf(win, 'SENTIER_DIAGNOSTICS_MATRIX') || null;
       if (hostMatrix && !checkMatrix(hostMatrix, D)) { takeMatrix(hostMatrix); return; }
       var name = root.getAttribute('data-sd-matrix') || (D.matrix ? D.matrix.file : null);
       if (!name || D.tier === 'counts') {
@@ -3565,18 +3628,18 @@
       matrixSaid();
       markPicker();
       if (/\.js$/.test(name)) {
-        var script = doc.createElement('script');
+        var script = DOC.make(doc, 'script');
         script.setAttribute('src', base + name);
         // the script stays in the head once it has run: it calls the page weakly, so that it
         // does not keep a page the host removed (issue 40)
         script.onload = hold(function () {
-          var got = handedAt(script.src || addressOf(name));
+          var got = handedAt(script.src || addressOf(name)), set = globalOf(win, 'SENTIER_DIAGNOSTICS_MATRIX');
           if (got) takeMatrix(got); // refused, and said why, if not this file's
-          else if (win.SENTIER_DIAGNOSTICS_MATRIX && win.SENTIER_DIAGNOSTICS_MATRIX !== hostMatrix) takeMatrix(win.SENTIER_DIAGNOSTICS_MATRIX); // a script that sets the global
+          else if (set && set !== hostMatrix) takeMatrix(set); // a script that sets the global
           else refuseMatrix(name + ' holds no matrix');
         });
         script.onerror = hold(function () { refuseMatrix(name + ' is not beside the page'); });
-        (doc.head || doc.body || root).appendChild(script);
+        (DOC.head(doc) || DOC.body(doc) || root).appendChild(script);
         return;
       }
       if (!/^https?:$/.test(win.location.protocol)) {
@@ -3648,7 +3711,7 @@
     function refuse(problem) {
       if (released) return; // a file that failed to come after the page was unmounted
       D = null; M = null; LISTED = [];
-      if (standalone) doc.title = 'Diagnostics';
+      if (standalone) DOC.title(doc, 'Diagnostics');
       ['title', 'about', 'tier', 'audience', 'unchecked', 'matrix-said'].forEach(function (name) {
         var node = q(name);
         if (node) node.textContent = '';
@@ -3759,11 +3822,11 @@
     // the page's {root, wake}, or nothing once the page is gone. An entry of another shape
     // reads as free, so a version that changed it would let two pages take one key. A key
     // whose page was collected keeps its spent entry until the key is taken again.
-    var keys = win.SENTIER_DIAGNOSTICS_KEYS = win.SENTIER_DIAGNOSTICS_KEYS || {};
+    var keys = win.SENTIER_DIAGNOSTICS_KEYS = globalOf(win, 'SENTIER_DIAGNOSTICS_KEYS') || {};
     // the pages waiting for a key another holds: one that gives a key up wakes them, as no
     // change to the document may reach them (it left from inside a shadow root they do not
     // watch, or the page that left was mounted by another copy of this script)
-    var waiters = win.SENTIER_DIAGNOSTICS_WAITERS = win.SENTIER_DIAGNOSTICS_WAITERS || [];
+    var waiters = win.SENTIER_DIAGNOSTICS_WAITERS = globalOf(win, 'SENTIER_DIAGNOSTICS_WAITERS') || [];
     var self = { root: root, wake: function () { present(); } }; // this page's entry in the list of keys
     var selfRef = weakly(self); // and how the lists hold it
     function holderOf(key) {
@@ -4123,7 +4186,10 @@
     // controls among them, do not stand in for them.
     function related(type, name, call) { return domRelation(win, type, name, call); }
     var parentOf = related('Node', 'parentNode'), typeOf = related('Node', 'nodeType'),
-      slotOf = related('Element', 'assignedSlot'), hostOf = related('ShadowRoot', 'host'),
+      slotOf = related('Element', 'assignedSlot'), shadowOf = related('Element', 'shadowRoot'),
+      hostOf = related('ShadowRoot', 'host'), matchesOf = related('Element', 'matches', true),
+      nameOf = related('Element', 'localName'), attributeOf = related('Element', 'getAttribute', true),
+      registryOf = related('Element', 'customElementRegistry'),
       rootNodeOf = related('Node', 'getRootNode', true), rootElementOf = related('Document', 'documentElement'),
       firstOf = related('Document', 'querySelector', true);
     // the element a node is drawn in: its slot where it is slotted, its parent, or the host
@@ -4133,6 +4199,15 @@
       var up = slotOf(node) || parentOf(node);
       if (up && typeOf(up) === 11) up = hostOf(up);
       return up && typeOf(up) === 1 ? up : null;
+    }
+    // the name an element is defined by: its own, or for a built-in element it customizes
+    // (<div is="x-frame">) the one in its `is` attribute. One a script made with
+    // createElement('div', {is: 'x-frame'}) has no such attribute: the DOM gives its name
+    // only in the element's markup, which the page does not read (it handles no markup), so
+    // it is not waited for (SPEC 10).
+    function definedAs(node) {
+      var name = nameOf(node);
+      return name && name.indexOf('-') < 0 ? attributeOf(node, 'is') : name;
     }
     function backgroundOf(node) {
       var style = win.getComputedStyle ? win.getComputedStyle(node) : null;
@@ -4208,7 +4283,7 @@
       var got = [];
       try {
         ['rgb(1, 2, 3)', 'rgb(4, 5, 6)'].forEach(function (parent) {
-          var outer = doc.createElement('span'), probe = doc.createElement('span');
+          var outer = DOC.make(doc, 'span'), probe = DOC.make(doc, 'span');
           outer.hidden = true;
           outer.style.setProperty('color', parent);
           probe.style.setProperty('color', 'var(' + name + ')');
@@ -4238,9 +4313,11 @@
     // changed, the document changed (a class or an attribute anywhere, an element put in or
     // taken out, the page itself put in after it was built), a stylesheet finished loading,
     // or a transition or an animation ended (a switch animated over time moves a background
-    // and changes nothing in the document). Watched: the document and every shadow root the
-    // page sits in, for changes, loads and those ends (heard on their way down, as a load
-    // does not leave a shadow root). A look reads only what the
+    // and changes nothing in the document). Watched: the document, every shadow root the
+    // page sits in, and every shadow root a slot draws the page or an element around it in
+    // (issue 48), for changes, loads and those ends (heard on their way down, as a load does
+    // not leave a shadow root), and for a slot given other elements; and every custom element
+    // around the page not yet defined, until it is (issue 53). A look reads only what the
     // scheme is read from (schemeSign), once a frame however much changed, and reads the
     // scheme itself only where that changed. So the page's own probes, and a host's
     // observer that answers them, end after one look. Not seen: a rule a host adds or edits
@@ -4254,18 +4331,30 @@
     function followScheme() {
       var last = schemeSign();
       var listeners = sharedListeners();
-      function tops() { // the document, and each shadow root from the page's out to it
-        var out = [doc];
+      // the roots the page stands in now: put in, or moved, it may stand in others than before
+      function observe() {
+        listeners.watch(doc);
         for (var node = root, steps = 0; node && ++steps <= WALK_LIMIT; ) {
           var top = rootNodeOf(node), host = top && top !== doc && typeOf(top) === 11 ? hostOf(top) : null;
           if (!host) break;
-          out.push(top);
+          listeners.watch(top);
           node = host;
         }
-        return out;
+        // A slot draws the page, or an element around it, in another tree: a card's frame in
+        // the card's shadow tree switches there, and a transition there ends there, and
+        // neither leaves it. An element's slot is always in its parent's open shadow root,
+        // and an element in no slot may be given one there, by name or by hand (slot.assign(),
+        // which changes nothing in the document but raises slotchange in that root): so for
+        // each element out from the page, its parent's open shadow root is watched. A custom
+        // element a script defines after the page mounted gets its shadow tree, and draws the
+        // page in it, as it is defined: nothing in the document changes, and its slotchange is
+        // in a root nobody watched yet. So each one not yet defined is waited for.
+        for (var drawn = root, depth = 0; drawn && ++depth <= WALK_LIMIT; drawn = around(drawn)) {
+          var slots = shadowOf(parentOf(drawn));
+          if (slots && typeOf(slots) === 11 && hostOf(slots)) listeners.watch(slots);
+          if (matchesOf(drawn, ':not(:defined)')) listeners.defined(registryOf(drawn) || win.customElements, definedAs(drawn));
+        }
       }
-      // the roots the page sits in now: put in, or moved, it may sit in others than before
-      function observe() { tops().forEach(function (top) { listeners.watch(top); }); }
       entry = {
         changed: function () { present(); keepDrawer(); },
         look: function () {
@@ -4395,9 +4484,9 @@
       });
       try {
         var breakdowns = given.breakdowns || readScript('breakdowns');
-        B = breakdowns || win.SENTIER_DIAGNOSTICS_BREAKDOWNS || {};
+        B = breakdowns || globalOf(win, 'SENTIER_DIAGNOSTICS_BREAKDOWNS') || {};
         var data = given.data || readScript('data');
-        if (data === undefined) data = win.SENTIER_DIAGNOSTICS;
+        if (data === undefined) data = globalOf(win, 'SENTIER_DIAGNOSTICS');
       } catch (error) {
         refuse('The data of this page cannot be read: ' + error.message);
         return;
@@ -4436,7 +4525,7 @@
 
   // every root of the document not yet mounted, but those a host mounts itself
   function mountAll(doc) {
-    var roots = (doc || global.document).querySelectorAll('[data-sentier-diagnostics]');
+    var roots = DOC.all(doc || global.document, '[data-sentier-diagnostics]') || [];
     for (var i = 0; i < roots.length; i++) {
       if (roots[i].getAttribute('data-sentier-diagnostics') !== 'manual') mount(roots[i]);
     }
@@ -4454,7 +4543,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (typeof global.document !== 'undefined') {
     global.SentierDiagnostics = api;
-    if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', function () { mountAll(); });
+    if (DOC.state(global.document) === 'loading') DOC.on(global.document, 'DOMContentLoaded', function () { mountAll(); });
     else mountAll();
   }
 })(typeof window !== 'undefined' ? window : this);

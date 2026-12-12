@@ -548,6 +548,20 @@ site may hold it anywhere, even twice. The site loads `diagnostics.js` and
 that draws it later marks it `="manual"` and calls `SentierDiagnostics.mount(element,
 {data})`). `data-sd-base` names where the files it loads lie, and `title=False` leaves the
 heading to the site. The script sets the document's title only on a page of its own.
+It uses the host's document through the DOM's own members (it makes its elements, finds
+its roots, waits for the document to load, reads the focus, puts a script in the head and
+sets the title), so that an element of the host named after one of them (an
+`<img name="createElement">`) does not stand in for it. It takes a global it reads
+(`SENTIER_DIAGNOSTICS`, `SENTIER_DIAGNOSTICS_MATRIX` and the others) only where a script
+set it, never an element the window gives for that name (one whose id is the name); the
+scripts it writes beside a page start their list where the name holds no list, and find
+their own address the same way. A host that hands the page a global sets it on the window
+(`window.SENTIER_DIAGNOSTICS = …`, or `var` at the top of a classic script of its own): a
+`let` or `const` at the top of a script, and a `var` at the top of a module
+(`<script type="module">`), are no properties of the window, and the page does not see
+them. The element the page mounts into is the `<div>` `page.body` writes, or one like it: a
+`<form>` marked `data-sentier-diagnostics` would give its controls' names ahead of its own
+members (a control named `querySelector`), and the page reads its own element as a plain one.
 
 **The style is scoped.** Every rule of `diagnostics.css` is under `.sentier-diagnostics`;
 it sets no font, nothing on `:root`, `html` or `body`, and resets inside its root what a
@@ -575,16 +589,30 @@ names do not stand in for them (an element named `host`, a form's control named
 `parentNode`); past 4,096 of them the ground is unknown. What is painted is not read: an
 ancestor's opacity, filter, backdrop filter or blend mode, an element placed or transformed
 away from its parents, and an element of `display: contents` (a slot among them), which
-paints no background and whose background is read all the same. It looks
-again when the reader's colour scheme changes, when anything changes in the document or in
-a shadow root the page sits in, when a stylesheet loads, and when a transition or an
-animation ends there (a host that animates its switch changes a background and nothing in
-the document): once a frame at most, and it
+paints no background and whose background is read all the same. It looks again when the
+reader's colour scheme changes, when anything changes in the document or in a shadow root
+around the page, when a stylesheet loads, when a transition or an animation ends there (a
+host that animates its switch changes a background and nothing in the document), and when a
+slot there is given other elements (`slot.assign()` changes nothing in the document). The
+shadow roots around the page are those it sits in, the open ones a slot draws it or an
+element around it in (a card whose frame is in its shadow tree), and, for an element in no
+slot, its parent's open shadow root, where a slot may take it. The DOM gives no slot in a
+closed shadow root: a page put in a component whose shadow root is closed reads the
+component itself, not the frame inside it, and is not told when that frame changes. A
+custom element around the page that is not yet defined is waited for, in the registry it
+belongs to (the window's, or a shadow root's own) and by its name (for a built-in element
+it customizes, the name in its `is` attribute): a script that defines it after the page
+mounted gives it its shadow tree then, and nothing in the document changes. Not seen, as
+nothing in the DOM tells of them: a shadow root a script attaches later to an element
+already defined, or to a plain one, and a registry a script gives a shadow root later
+(`registry.initialize(root)`). Nor a customized built-in a script made with
+`createElement(name, {is})`: it has no `is` attribute, and the DOM gives its name only in
+the element's markup, which the page does not read. It looks once a frame at most, and it
 reads the tokens again only where they, the computed `color-scheme`, the reader's scheme or
 what a translucent ground shows changed (it reads what is around the page only where the
 ground as written may have alpha), so that a host's observer that answers the page's
-reading sets off no other. A rule a site changes through the CSS object model alone changes nothing the page
-can see.
+reading sets off no other. A rule a site changes through the CSS object model alone changes
+nothing the page can see.
 
 **A host lets the body be wide.** The matrix needs the page's width, and a site that caps
 the children of an article at a reading measure (`.prose > * { max-width: 44rem }`) caps

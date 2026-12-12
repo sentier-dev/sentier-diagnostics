@@ -2435,6 +2435,245 @@ test('the walk around the page follows the tree, not what a host\'s names put in
   assert.ok(asked <= 50000);
 });
 
+// A card may distribute the page itself or a wrapper around it. Only the observer and
+// event listeners on the card's shadow root hear the events delivered below.
+function slottedPage(wrapped, initial = 'frame slot') {
+  const watched = new Map(), ends = new Map();
+  class Observer {
+    constructor(react) { this.react = react; }
+    observe(top) { watched.set(top, this.react); }
+    disconnect() { watched.clear(); }
+  }
+  const card = new dom.FakeNode('x-card'), frame = new dom.FakeNode('div');
+  const light = new dom.FakeNode('slot'), dark = new dom.FakeNode('slot');
+  const shadow = {
+    nodeType: 11, host: card,
+    addEventListener(type, react, capture) { if (capture) ends.set(type, react); },
+  };
+  card.shadowRoot = shadow;
+  frame.parentNode = light.parentNode = shadow;
+  frame.appendChild(dark);
+  light.getRootNode = dark.getRootNode = frame.getRootNode = () => shadow;
+  frame.bg = initial === 'frame slot' ? 'rgb(255, 255, 255)' : 'rgb(17, 17, 17)';
+  let assigned;
+  const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+    manual: true,
+    globals: { MutationObserver: Observer },
+    before({ main, themed, document }) {
+      main.removeChild(themed);
+      main.appendChild(card);
+      assigned = wrapped ? new dom.FakeNode('section') : themed;
+      if (wrapped) assigned.appendChild(themed);
+      card.appendChild(assigned);
+      if (initial === 'frame slot') assigned.assignedSlot = dark;
+      if (initial === 'light slot') assigned.assignedSlot = light;
+      themed.getRootNode = card.getRootNode = () => document;
+    },
+  });
+  return {
+    host, frame,
+    mutate() { watched.get(shadow)?.([{ type: 'attributes', attributeName: 'class', target: frame }]); },
+    event(type) { ends.get(type)?.({ type, target: type === 'slotchange' ? dark : frame }); },
+    assign() { assigned.assignedSlot = dark; },
+  };
+}
+
+for (const wrapped of [false, true]) {
+  for (const change of ['mutation', 'transitionend']) {
+    const where = wrapped ? 'inside a slotted wrapper' : 'directly in the slot';
+    test('a page ' + where + ' follows a shadow frame on ' + change + ' (issue 48)', () => {
+      const page = slottedPage(wrapped);
+      assert.equal(page.host.dark(), false);
+      page.frame.bg = 'rgb(17, 17, 17)';
+      if (change === 'mutation') page.mutate();
+      else page.event(change);
+      assert.equal(page.host.dark(), true, 'the slotted page follows without another document change');
+    });
+  }
+}
+for (const initial of ['light slot', 'unassigned']) {
+  test('a page follows a slotchange from ' + initial + ' into a dark frame (issue 48)', () => {
+    const page = slottedPage(true, initial);
+    assert.equal(page.host.dark(), false);
+    page.assign();
+    page.event('slotchange');
+    assert.equal(page.host.dark(), true);
+  });
+}
+
+test('a page in a card slotted into a panel follows the panel\'s frame, two shadow trees out (issue 48)', () => {
+  // the card draws the page in its own shadow tree, on no background of its own; the panel
+  // draws the card in its frame, in the panel's shadow tree: the page hears that tree too
+  const watched = new Map(), ends = new Map();
+  class Observer {
+    constructor(react) { this.react = react; }
+    observe(top) { watched.set(top, this.react); }
+    disconnect() { watched.clear(); }
+  }
+  const shadowOf = (host) => {
+    const top = { nodeType: 11, host, addEventListener(type, react, capture) { if (capture) ends.set(top.name + ' ' + type, react); } };
+    host.shadowRoot = top;
+    return top;
+  };
+  const panel = new dom.FakeNode('x-panel'), card = new dom.FakeNode('x-card');
+  const panelTree = shadowOf(panel), cardTree = shadowOf(card);
+  panelTree.name = 'panel'; cardTree.name = 'card';
+  const frame = new dom.FakeNode('div'), panelSlot = new dom.FakeNode('slot'), cardSlot = new dom.FakeNode('slot');
+  frame.appendChild(panelSlot);
+  frame.parentNode = panelTree;
+  cardSlot.parentNode = cardTree;
+  frame.getRootNode = panelSlot.getRootNode = () => panelTree;
+  cardSlot.getRootNode = () => cardTree;
+  frame.bg = 'rgb(255, 255, 255)';
+  const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+    manual: true,
+    globals: { MutationObserver: Observer },
+    before({ main, themed, document }) {
+      main.removeChild(themed);
+      main.appendChild(panel);
+      panel.appendChild(card);
+      card.appendChild(themed);
+      themed.assignedSlot = cardSlot;
+      card.assignedSlot = panelSlot;
+      themed.getRootNode = card.getRootNode = panel.getRootNode = () => document;
+    },
+  });
+  assert.equal(host.dark(), false);
+  assert.ok(watched.has(cardTree) && watched.has(panelTree), 'both trees the page is drawn in are watched');
+  frame.bg = 'rgb(17, 17, 17)';
+  watched.get(panelTree)([{ type: 'attributes', attributeName: 'class', target: frame }]);
+  assert.equal(host.dark(), true, 'a class on the panel\'s frame');
+  frame.bg = 'rgb(255, 255, 255)';
+  ends.get('panel transitionend')({ type: 'transitionend', target: frame });
+  assert.equal(host.dark(), false, 'and back, where the panel\'s transition ends');
+});
+
+// A custom element around the page that no script has defined yet: `defined` makes it one,
+// with a shadow tree whose frame is dark and whose slot takes the page, as a constructor
+// does; nothing in the document changes. `registry` stands in for window.customElements;
+// `own` is the element's registry where it has one (a shadow root's scoped registry), `is`
+// makes it a built-in element it customizes, and `outer` puts it in another element of the
+// same name that the window's registry never defines.
+function latePage(registry, options = {}) {
+  const watched = new Map();
+  class Observer {
+    constructor(react) { this.react = react; }
+    observe(top) { watched.set(top, this.react); }
+    disconnect() { watched.clear(); }
+  }
+  const late = new dom.FakeNode(options.is ? 'section' : 'x-late');
+  late.localName = options.is ? 'section' : 'x-late';
+  if (options.is) late.setAttribute('is', options.is);
+  if (options.own) late.customElementRegistry = options.own;
+  let doc = null;
+  let isDefined = false;
+  late.matches = (selector) => {
+    if (selector !== ':not(:defined)') throw new SyntaxError('not a selector this stand-in knows: ' + selector);
+    return !isDefined;
+  };
+  const host = inHost({ '--surface': 'rgb(255 255 255 / .05)' }, {}, {
+    manual: true,
+    globals: { MutationObserver: Observer, ...(registry ? { customElements: registry } : {}) },
+    before({ main, themed, document }) {
+      main.removeChild(themed);
+      if (options.outer) {
+        const outer = new dom.FakeNode('x-late');
+        outer.localName = 'x-late';
+        outer.matches = () => true;
+        outer.getRootNode = () => document;
+        main.appendChild(outer);
+        outer.appendChild(late);
+      } else main.appendChild(late);
+      late.appendChild(themed);
+      themed.getRootNode = late.getRootNode = () => document;
+      doc = document;
+    },
+  });
+  const shadow = { nodeType: 11, host: late, addEventListener() {} };
+  return {
+    host, watched, shadow,
+    // a change in the document, as the observer reports it
+    changed() { watched.get(doc)([{ type: 'attributes', attributeName: 'class', target: host.body }]); },
+    defined() {
+      const frame = new dom.FakeNode('div'), slot = new dom.FakeNode('slot');
+      frame.appendChild(slot);
+      frame.parentNode = shadow;
+      frame.bg = 'rgb(17, 17, 17)';
+      late.shadowRoot = shadow;
+      host.themed.assignedSlot = slot;
+      isDefined = true;
+    },
+  };
+}
+
+test('a page in a custom element a script defines after the page mounted follows the frame it is drawn in then (issue 53)', async () => {
+  const asked = [];
+  let define;
+  const page = latePage({ whenDefined(name) { asked.push(name); return new Promise((resolve) => { define = resolve; }); } });
+  assert.equal(page.host.dark(), false, 'not yet defined: the page stands on the body');
+  assert.deepEqual(asked, ['x-late'], 'the element around the page is waited for');
+  page.changed();
+  assert.deepEqual(asked, ['x-late'], 'once, however often the page looks');
+  page.defined();
+  define();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(page.host.dark(), true, 'defined: the page follows the frame it is now drawn in');
+  assert.ok(page.watched.has(page.shadow), 'and its shadow tree is watched from then on');
+  page.watched.get(page.shadow)([]);
+  assert.deepEqual(asked, ['x-late'], 'each name is waited for once');
+});
+
+// a registry that answers whenDefined as a browser does: once its name is defined
+function registryOf() {
+  const asked = [], waiting = {};
+  return {
+    asked,
+    whenDefined(name) { asked.push(name); return new Promise((resolve) => { waiting[name] = resolve; }); },
+    define(name) { waiting[name](); },
+  };
+}
+
+test('a custom element made in a shadow root with a registry of its own is waited for there, and a customized built-in by its `is` (review of #54)', async () => {
+  // scoped: the window's registry never says the element is defined; its own does
+  const windowRegistry = registryOf(), own = registryOf();
+  const scoped = latePage(windowRegistry, { own });
+  assert.deepEqual([windowRegistry.asked, own.asked], [[], ['x-late']], 'waited for in its own registry');
+  scoped.defined();
+  own.define('x-late');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scoped.host.dark(), true, 'defined there: the page follows');
+  // the same name, waited for in each registry: an element of the window's around one of its own
+  const outerWindow = registryOf(), inner = registryOf();
+  const nested = latePage(outerWindow, { own: inner, outer: true });
+  assert.deepEqual([outerWindow.asked, inner.asked], [['x-late'], ['x-late']], 'once in each registry');
+  nested.defined();
+  inner.define('x-late');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nested.host.dark(), true);
+  // <section is="x-framed">: defined by the name in `is`, not by its own
+  const builtins = registryOf();
+  const builtin = latePage(builtins, { is: 'x-framed' });
+  assert.deepEqual(builtins.asked, ['x-framed']);
+  builtin.defined();
+  builtins.define('x-framed');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(builtin.host.dark(), true);
+});
+
+test('a browser with no custom elements, or a registry that refuses the name, leaves the page as it was (issue 53)', () => {
+  for (const registry of [null, { whenDefined() { throw new SyntaxError('not a valid custom element name'); } },
+    { whenDefined: () => Promise.reject(new SyntaxError('not a valid custom element name')) }]) {
+    const page = latePage(registry);
+    assert.equal(page.host.themed.getAttribute('data-sd-mounted'), '', 'mounted');
+    assert.equal(page.host.themed.querySelector('[data-sd="content"]').hidden, false, 'and drawn');
+    assert.ok(page.host.themed.querySelector('[data-sd="grid-table"]').querySelectorAll('tr[data-item]').length > 0);
+    assert.equal(page.host.dark(), false);
+    page.host.body.bg = 'rgb(17, 17, 17)';
+    page.changed();
+    assert.equal(page.host.dark(), true, 'and it follows a switch in the document as before');
+  }
+});
+
 test('a host that animates its switch is followed where the transition or animation ends (review of #46)', () => {
   // a transition moves the body's background and changes nothing in the document: no look is
   // asked for until it ends, and then one is
@@ -2485,6 +2724,182 @@ test('a host that animates its switch is followed where the transition or animat
   assert.ok(unread.ended());
   // and a root element that is not one is not read: the meta still is
   assert.equal(named({}, { meta: 'dark' }, ['documentElement']).dark(), true);
+});
+
+test('a host\'s document with elements named after its members: the page mounts, draws, sets its title, keeps the focus and puts its scripts in the head (issue 47)', () => {
+  // A document gives its named elements ahead of its own members: with an <img
+  // name="createElement"> in it, document.createElement is that image, and an assignment to a
+  // name it gives (title) is dropped. The DOM's own members stay on its prototypes.
+  const own = new WeakMap(); // what the prototypes hold for a document whose names stand in
+  const ownOf = (node) => (own.has(node) ? own.get(node) : node);
+  const by = (name) => function (...args) { return ownOf(this)[name].apply(this, args); };
+  class EventTarget {}
+  EventTarget.prototype.addEventListener = by('addEventListener');
+  EventTarget.prototype.removeEventListener = by('removeEventListener');
+  class Document {}
+  ['createElement', 'createTextNode', 'querySelectorAll'].forEach((name) => { Document.prototype[name] = by(name); });
+  ['head', 'body', 'activeElement', 'readyState', 'defaultView'].forEach((name) => {
+    Object.defineProperty(Document.prototype, name, { get() { return ownOf(this)[name]; } });
+  });
+  Object.defineProperty(Document.prototype, 'title', { get() { return ownOf(this).title; }, set(value) { ownOf(this).title = value; } });
+  const NAMES = ['createElement', 'createTextNode', 'querySelectorAll', 'head', 'body', 'activeElement', 'readyState',
+    'defaultView', 'title', 'addEventListener', 'removeEventListener'];
+  const standIn = (document, img, kept) => {
+    own.set(document, kept);
+    NAMES.forEach((name) => Object.defineProperty(document, name, { get: () => img, set: () => {}, configurable: true }));
+  };
+  // `kept`: what the document's own members say, where a case differs from the stand-in's
+  const named = (data, options = {}, keep = {}) => {
+    const kept = {}, img = new dom.FakeNode('img');
+    const drawn = dom.page(data, undefined, {
+      ...options,
+      globals: { EventTarget, Document, ...(options.globals || {}) },
+      before: (document) => {
+        NAMES.forEach((name) => { kept[name] = document[name]; });
+        Object.assign(kept, { readyState: 'loading', body: new dom.FakeNode('body') }, keep); // the script runs while the host loads
+        standIn(document, img, kept);
+        if (options.inert) options.inert(kept.querySelectorAll('[data-sentier-diagnostics]')[0]);
+      },
+    });
+    return { drawn, kept, img, loaded: () => (drawn.documentListeners.DOMContentLoaded || []).forEach(([react]) => react({})) };
+  };
+  const { drawn, kept, img, loaded } = named(example(), { standalone: true });
+  assert.equal(drawn.root.getAttribute('data-sd-mounted'), null, 'not mounted before the document has loaded');
+  loaded();
+  assert.equal(drawn.byId['load-error'].textContent, '');
+  assert.ok(gridRows(drawn).length > 0);
+  assert.equal(gridRows(drawn).length, gridRows(dom.page(example())).length);
+  assert.equal(kept.title, example().title, 'the title set through the document\'s own setter');
+  assert.equal(img.childNodes.length, 0);
+  // the focus, read through the document's own activeElement, stays on the heading sorted by
+  const climate = () => drawn.byId['grid-table'].querySelectorAll('th[scope="col"]').find((th) => (th.getAttribute('title') || '').indexOf('Climate') === 0).querySelector('button[type="button"]');
+  kept.activeElement = climate();
+  climate().dispatch('click', {});
+  assert.equal(climate().focused, true);
+  // and goes back to the row an item was opened from, once the item is closed
+  const row = gridRows(drawn)[1];
+  kept.activeElement = row;
+  row.dispatch('click', {});
+  drawn.changed(); // the hashchange the page's own address sets off
+  assert.equal(drawn.byId.item.hidden, false);
+  row.focused = false;
+  drawn.byId['item-close'].dispatch('click', {});
+  assert.equal(row.focused, true);
+  // a page of its own that cannot draw its file says so in the title
+  const broken = example(); broken.counts.total = null;
+  const refused = named(broken, { standalone: true });
+  refused.loaded();
+  assert.equal(refused.kept.title, 'Diagnostics');
+  // the scripts of the matrix and of the fixes go in the document's own head, or its body
+  // where it has no head
+  for (const [keep, where] of [[{}, 'head'], [{ head: null }, 'body']]) {
+    const later = named(local(), { attributes: { 'data-sd-matrix': 'matrix.js', 'data-sd-fixes': 'fixes.js' } }, keep);
+    later.loaded();
+    const scripts = later.kept[where].querySelectorAll('script[src]');
+    assert.deepEqual(scripts.map((s) => s.getAttribute('src')).sort(), ['fixes.js', 'matrix.js'], where);
+    assert.equal(later.img.childNodes.length, 0, where);
+    later.drawn.context.SENTIER_DIAGNOSTICS_MATRIX = full();
+    scripts.find((s) => s.getAttribute('src') === 'matrix.js').onload();
+    assert.equal(gridRows(later.drawn).length, 10, where);
+  }
+  // the host's tokens, read on probes and, where the browser writes a colour no other way, on
+  // a canvas, both made through the document's own createElement
+  const probed = named(example(), { globals: browserStyles({ '--ink': 'light-dark(#eee, #1d232a)' }) });
+  probed.loaded();
+  assert.equal(probed.drawn.root.getAttribute('data-sd-scheme'), 'dark', 'the probe resolves light-dark()');
+  const vars = { '--ink': 'color(srgb 0.949 0.949 0.949)' };
+  const drawnOnCanvas = named(example(), { globals: { getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] || '' }) } },
+    { createElement: (tag) => (tag === 'canvas' ? canvasOf().createElement() : new dom.FakeNode(tag)) });
+  drawnOnCanvas.loaded();
+  assert.equal(drawnOnCanvas.drawn.root.getAttribute('data-sd-scheme'), 'dark', 'the canvas reads color()');
+  // a root a host built from a <template>: its document has no window, and the page draws in
+  // the window's document, whatever an element of the inert one is named
+  const inert = Object.create(Document.prototype);
+  standIn(inert, new dom.FakeNode('img'), { defaultView: null, createElement: () => { throw new Error('an inert document draws nothing here'); } });
+  const built = named(example(), { inert: (root) => { root.ownerDocument = inert; } });
+  built.loaded();
+  assert.equal(built.drawn.byId['load-error'].textContent, '');
+  assert.ok(gridRows(built.drawn).length > 0);
+});
+
+test('an element the window gives for the name of a global is not that global: the page reads what a script set (issue 47)', () => {
+  // A window gives its elements with an id for the names nothing else holds: a host that keeps
+  // the matrix in <script id="SENTIER_DIAGNOSTICS_MATRIX" type="application/json"> makes
+  // window.SENTIER_DIAGNOSTICS_MATRIX that element until a script sets the global.
+  const element = new dom.FakeNode('script');
+  const names = (...list) => (document, window) => {
+    const given = Object.create(Object.getPrototypeOf(window));
+    list.forEach((name) => { given[name] = element; });
+    Object.setPrototypeOf(window, given);
+  };
+  const said = (drawn) => drawn.byId['matrix-said'].textContent;
+  for (const data of [example, local]) {
+    assert.equal(said(dom.page(data(), undefined, { before: names('SENTIER_DIAGNOSTICS_MATRIX') })), said(dom.page(data())), data.name);
+  }
+  // a script beside the page that sets the global is taken; one that sets nothing holds no matrix
+  const later = () => dom.page(local(), undefined, { attributes: { 'data-sd-matrix': 'matrix.js' }, before: names('SENTIER_DIAGNOSTICS_MATRIX') });
+  const set = later();
+  set.context.SENTIER_DIAGNOSTICS_MATRIX = full();
+  set.head.querySelector('script[src]').onload();
+  assert.equal(gridRows(set).length, 10);
+  const unset = later();
+  unset.head.querySelector('script[src]').onload();
+  assert.match(said(unset), /matrix\.js holds no matrix/);
+  // a form the window gives for the breakdowns, with a control named after one: no breakdown
+  const form = new dom.FakeNode('form');
+  form['p01-fix-1.json'] = new dom.FakeNode('input');
+  const opened = (options) => { const drawn = dom.page(example(), undefined, options); drawn.open('sd.item=p01'); return drawn.text(); };
+  assert.equal(opened({ before: (document, window) => { Object.setPrototypeOf(window, Object.assign(Object.create(Object.getPrototypeOf(window)), { SENTIER_DIAGNOSTICS_BREAKDOWNS: form })); } }), opened({}));
+  // no data of its own: a page of its own offers to open a file
+  const none = dom.page(undefined, undefined, { standalone: true, before: names('SENTIER_DIAGNOSTICS', 'SENTIER_DIAGNOSTICS_BREAKDOWNS') });
+  assert.equal(none.byId['load-error'].textContent, '');
+  assert.equal(none.byId['load-choose'].hidden, false);
+  // a file of fixes the window names is no file of fixes
+  const fixesOf = (drawn) => [drawn.byId.mode.hidden, drawn.text()];
+  assert.deepEqual(fixesOf(dom.page(local(), undefined, { before: names('SENTIER_DIAGNOSTICS_FIXES') })), fixesOf(dom.page(local())));
+  // the lists every page of the window shares are the window's own
+  const keyed = dom.page(example(), undefined, { before: names('SENTIER_DIAGNOSTICS_KEYS', 'SENTIER_DIAGNOSTICS_WAITERS') });
+  for (const name of ['SENTIER_DIAGNOSTICS_KEYS', 'SENTIER_DIAGNOSTICS_WAITERS']) {
+    assert.ok(Object.prototype.hasOwnProperty.call(keyed.context, name), name);
+    assert.notEqual(keyed.context[name], element, name);
+  }
+});
+
+test('the scripts beside a page add to their own list, at their own address, whatever the host\'s elements are named (issue 47)', (t) => {
+  // the scripts as the Python writes them (page.matrix_script, page.fixes_script)
+  let written;
+  try {
+    written = require('node:child_process').execFileSync('python3', ['-c', [
+      'from sentier_diagnostics import page',
+      'print(page.matrix_script({"m": 1}), end="")',
+      'print(page.fixes_script({"f": 1}), end="")',
+    ].join('\n')], { env: { ...process.env, PYTHONPATH: path.join(__dirname, '..', '..', 'src') }, encoding: 'utf8' });
+  } catch (error) {
+    t.skip('no python3 to write the scripts: ' + error.message.split('\n')[0]);
+    return;
+  }
+  const [matrixScript, fixesScript] = written.split(/(?<=\n)/);
+  const element = { tagName: 'DIV' }; // an element whose id is the list's name
+  const run = (text, src) => {
+    const script = { src }, image = { src: 'file:///host/picture.png' };
+    class Document {}
+    Object.defineProperty(Document.prototype, 'currentScript', { get() { return script; } });
+    const document = Object.create(Document.prototype);
+    Object.defineProperty(document, 'currentScript', { value: image }); // an <img name="currentScript">
+    const window = Object.create({ SENTIER_DIAGNOSTICS_MATRICES: element, SENTIER_DIAGNOSTICS_FIXES_FILES: element });
+    Object.assign(window, { document, Document });
+    window.window = window;
+    require('node:vm').createContext(window);
+    return { window, again: (more, at) => { script.src = at; require('node:vm').runInContext(more, window); } , first: () => require('node:vm').runInContext(text, window) };
+  };
+  for (const [text, list, key, value] of [[matrixScript, 'SENTIER_DIAGNOSTICS_MATRICES', 'matrix', { m: 1 }], [fixesScript, 'SENTIER_DIAGNOSTICS_FIXES_FILES', 'fixes', { f: 1 }]]) {
+    const host = run(text, 'file:///page/one.js');
+    host.first();
+    assert.ok(Object.prototype.hasOwnProperty.call(host.window, list), list);
+    assert.deepEqual(JSON.parse(JSON.stringify(host.window[list])), [{ src: 'file:///page/one.js', [key]: value }], list);
+    host.again(text, 'file:///page/two.js'); // a second page's script adds to the same list
+    assert.deepEqual(JSON.parse(JSON.stringify(host.window[list].map((entry) => entry.src))), ['file:///page/one.js', 'file:///page/two.js'], list);
+  }
 });
 
 test('the reader\'s scheme alone is followed: a token in light-dark() resolves anew, its text unchanged (review of #34)', () => {
@@ -3197,7 +3612,7 @@ test('a page a host removed without unmount() is let go once nothing holds it, a
   drawn.changed();
   assert.equal(drawn.listeners.hashchange.length, 0);
   assert.deepEqual(observers[0].watched, [], 'the document is watched no more');
-  ['load', 'transitionend', 'animationend'].forEach((type) => assert.equal((drawn.documentListeners[type] || []).length, 0, type));
+  ['load', 'transitionend', 'animationend', 'slotchange'].forEach((type) => assert.equal((drawn.documentListeners[type] || []).length, 0, type));
   assert.equal(listening(lists), 0, 'nor the reader\'s colour scheme');
   assert.ok(drawn.context.SENTIER_DIAGNOSTICS_WAITERS.every((ref) => ref.deref() === undefined), 'no page is held waiting');
   // the scripts left in the head call nothing
@@ -3244,7 +3659,7 @@ test('the pages of a window share one observer, one listener of each kind and on
   assert.equal(observers.length, 1);
   assert.equal(observers[0].watched.length, 1, 'the document watched once');
   assert.equal(drawn.listeners.hashchange.length, 1);
-  ['load', 'transitionend', 'animationend'].forEach((type) => assert.equal(drawn.documentListeners[type].length, 1, type));
+  ['load', 'transitionend', 'animationend', 'slotchange'].forEach((type) => assert.equal(drawn.documentListeners[type].length, 1, type));
   assert.equal(listening(lists), 1);
   for (let n = 0; n < 100; n++) observers[0].react([{ type: 'attributes' }]);
   assert.equal(frames.length, 1, 'a hundred changes, one look for every page');
