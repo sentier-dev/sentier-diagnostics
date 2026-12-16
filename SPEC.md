@@ -547,7 +547,10 @@ site may hold it anywhere, even twice. The site loads `diagnostics.js` and
 `diagnostics.css` from `page.assets()`; the script mounts into every such element (a site
 that draws it later marks it `="manual"` and calls `SentierDiagnostics.mount(element,
 {data})`). `data-sd-base` names where the files it loads lie, and `title=False` leaves the
-heading to the site. The script sets the document's title only on a page of its own.
+heading to the site. `score_summary=True` (`data-sd-score-summary="true"`) puts a table at
+the top of the item drawer: the item's result in the first and the last state for every
+indicator, under the names the file gives the two states (10.6). The script sets the
+document's title only on a page of its own.
 It uses the host's document through the DOM's own members (it makes its elements, finds
 its roots, waits for the document to load, reads the focus, puts a script in the head and
 sets the title), so that an element of the host named after one of them (an
@@ -652,15 +655,15 @@ items, the length of every row) before a row of it is drawn; its codes are check
 The text a page renders comes from the file or from words chosen to be neutral: it avoids
 stage, triage, ledger, layer, upstream, provider and candidate (a test holds this).
 
-**Counts-only comparisons** show one row per indicator directly below the selected step.
-The table reads the selected step or the whole way from the file. It gives paired, moved,
-up, down and missing counts. A zero movement count requires a pair with values on both
-sides. Where there are no such pairs, movement and directions are unavailable. A selected
-partial run shows a separate group of rows for each step. The same item can move in
-several steps, so these groups cannot determine the movement between the ends of the run.
-Item filters and the worst-item list are hidden.
+**A file of counts** (tier `counts`) shows, under the line of what is chosen, one row per
+indicator with the file's counts of it: the paired results (pairs with a result on both
+sides), how many of them moved, up and down, and how many are missing. Where no pair has a
+result on both sides, moved, up and down read "—", never 0. A run shows the counts of each
+of its steps, one group of rows each: an item can move in several steps, so they do not say
+what moved between the two ends of the run, and the file holds no counts of that. The
+filters of items and the worst list are not shown.
 
-**Comparisons with named items** present a matrix. From the top: the header (10.1); the steps (10.1a), which
+**A file of items** shows a matrix. From the top: the header (10.1); the steps (10.1a), which
 choose what is compared: the whole way, one step, or a run of steps; under them one line
 for what is chosen: for a step, the states it goes between, what it is, its claim with who
 made it, what the claim found, its tolerance and its noise; for a run, the two states it
@@ -740,10 +743,12 @@ Chosen steps are filled and underlined.
 
 **A list**, opened by "Find and choose steps": every step with its number, label, kind and
 what moved in it. It starts closed for counts or chains longer than four steps. Choosing one
-search result closes the list and focuses its numbered step. Shift keeps the list open to choose a run; consecutive steps of one kind under one
+step in the list, or "Every step: the whole way", closes the list and puts the focus on what
+was chosen in the strip; a choice on the strip or with the arrow keys leaves the list as it
+was. Shift keeps the list open to choose a run; consecutive steps of one kind under one
 heading that chooses their run; a search by number, name or kind; "Only steps where
 something moved"; "Every step: the whole way". In an item-tier file without every item the list explains why a run
-cannot be judged yet. In a counts-only file a run shows the published counts for each selected step.
+cannot be judged yet. In a file of counts a run shows the file's counts of each of its steps.
 
 ### 10.2 Steps and the whole way
 Steps are numbered from 0 where the first state is `published`: step 0 is then the
@@ -840,7 +845,10 @@ the page while the drawer is open leaves it no longer drawn above the rest; the 
 it above again, as it was, at the change that moved it. First **why it differs**: the explanations about
 the item, then those about a step or an indicator in which it moved (said to be so, as they
 may not be about it), or "none given" when the file holds neither; the file holds every
-explanation, so this "none" is never said over a part of a list. Then per indicator, the
+explanation, so this "none" is never said over a part of a list. A host that asks for the
+item's results of the whole way (`score_summary=True`) has them in one table above this,
+captioned "The whole way: " and the labels of the first and the last state; it adds to the
+drawer and leaves out nothing of it. Then per indicator, the
 one whose whole way lies furthest apart first: both sides in every state, the class,
 verdict and signed share of each step, the share nothing explains and the sum of the shares
 (or why there are none: section 7). Then its breakdowns where they are in the file and fit

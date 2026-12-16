@@ -424,21 +424,6 @@
     }).length;
   }
 
-  // Identical hashes cover all item IDs and scores, even when just a few rows are public.
-  // A comparison can supply counts only for the same ordered endpoints and judgement rule.
-  function measuredRangeStep(data, scoreKey, first, last) {
-    if (!scoreKey || !statesCarryNoise(data)) return -1;
-    function hash(k) { return (data.states[k].identity || {})[scoreKey]; }
-    var a = hash(first), b = hash(last + 1);
-    if (!/^[a-f0-9]{64}$/.test(a) || !/^[a-f0-9]{64}$/.test(b)) return -1;
-    var tolerance = Math.max.apply(null, data.steps.slice(first, last + 1).map(function (s) { return s.tolerance.value; }));
-    var noise = noiseOfStates(data.states[first], data.states[last + 1]);
-    return data.steps.findIndex(function (s, k) {
-      return hash(k) === a && hash(k + 1) === b && s.tolerance.value === tolerance
-        && sameJSON(noiseOfStates(data.states[k], data.states[k + 1]), noise);
-    });
-  }
-
   // the reader's own size filter: it hides values, it changes no class and no count.
   // A value without a ratio (a zero or a sign change) and a missing one always pass.
   function sizeAtLeast(cls, band, threshold) {
@@ -1872,7 +1857,6 @@
       return D.tier !== 'counts' && D.items_count.listed === D.items_count.all ? LISTED : null;
     }
     // why no run of steps can be judged now; null where one can
-    var scoreKey = root.getAttribute('data-sd-score-key');
     function runRefused() {
       if (D.tier === 'counts') return 'This file holds counts only: a run of steps is judged from every ' + D.item.one + '\'s results, which it does not hold.';
       if (heldAll()) return null;
@@ -1889,7 +1873,7 @@
     var CHECKED = {}, C = null;
     function checkStep(k) {
       if (Object.prototype.hasOwnProperty.call(CHECKED, k)) return CHECKED[k];
-      var s = D.steps[k], ids = indicatorIds(), held = heldAll() || LISTED, said = null;
+      var s = D.steps[k], ids = indicatorIds(), held = heldAll(), said = null;
       for (var r = 0; r < held.length && said === null; r++) {
         var row = held[r];
         for (var x = 0; x < ids.length; x++) {
@@ -1925,23 +1909,19 @@
     function judgeRun(set) {
       var key = set.join(',');
       if (C && C.key === key) return null;
-      var first = set[0], last = set[set.length - 1];
-      var source = heldAll() ? -1 : measuredRangeStep(D, scoreKey, first, last);
-      if (source < 0) {
-        var why = runRefused();
-        if (why) return why;
-      }
+      var why = runRefused();
+      if (why) return why;
       for (var i = 0; i < set.length; i++) {
         var problem = checkStep(set[i]);
         if (problem) return 'This page\'s rule does not give the file\'s classes in step ' + stepNo(set[i]) + ' (' + problem + '), so it judges no run of steps that takes it in. Run sentier-diagnostics check on the file.';
       }
       var steps = set.map(function (k) { return D.steps[k]; });
       var tolerance = Math.max.apply(null, steps.map(function (s) { return s.tolerance.value; }));
-      var ids = indicatorIds();
+      var first = set[0], last = set[set.length - 1], ids = indicatorIds();
       var noise = statesCarryNoise(D) ? noiseOfStates(D.states[first], D.states[last + 1]) || {} : {};
       var blocks = {};
       ids.forEach(function (id) { blocks[id] = emptyBlock(id); });
-      (heldAll() || LISTED).forEach(function (row) {
+      heldAll().forEach(function (row) {
         var t = { key: key, cls: {}, dir: {}, band: {}, pair: {} };
         ids.forEach(function (id) {
           var values = row.values[id], pair = runPair(values, first, last);
@@ -1956,12 +1936,6 @@
         });
         row.together = t;
       });
-      if (source >= 0) {
-        var measured = D.counts.steps[D.steps[source].id];
-        ids.forEach(function (id) {
-          blocks[id] = Object.assign({}, measured[id], { verdicts: null, closer: null, further: null });
-        });
-      }
       C = { key: key, set: set, tolerance: tolerance, noise: noise, blocks: blocks };
       return null;
     }
@@ -2565,7 +2539,7 @@
         var on = comp === 'total' ? whole : (!whole || !countsView()) && view.set.indexOf(stepIndex(comp)) >= 0;
         cells[i].setAttribute('aria-pressed', on ? 'true' : 'false');
       }
-      var locked = countsView() || scoreKey ? null : runRefused();
+      var locked = countsView() ? null : runRefused();
       var list = q('pick-list');
       if (list) {
         var rowsShown = list.querySelectorAll('button[data-pick]');
@@ -2662,7 +2636,7 @@
       if (isSet(k)) {
         if (countsView()) {
           node.appendChild(el('p', null, [el('strong', { text: capital(askedWords(view.set)) + '. ' }),
-            'Each selected step is shown separately. The same ' + D.item.one + ' can move in several steps. Comparing the ends of this range requires individual results.']));
+            'Each step is shown on its own. The same ' + D.item.one + ' can move in several steps, so comparing the two ends of this run needs each ' + D.item.one + '\'s results, which this file does not hold.']));
         } else renderSetSaid(node);
         return;
       }
@@ -3308,11 +3282,15 @@
       return el('div', { cls: 'sd-wrap' }, [table]);
     }
 
+    // what a host can ask for at the top of the drawer (`score_summary`): the results of the
+    // first and the last state, for every indicator, under the file's own names of the two
+    // states. It adds to the drawer and takes nothing from it: why it differs, "none given"
+    // and "not listed" stay (SPEC 8, 10.6).
     function scoreSummary(row) {
       var last = D.steps.length;
       var heads = [capital(indWord(false)), 'Unit per ' + (row.unit || D.item.one), D.states[0].label, D.states[last].label];
       var table = el('table', { 'data-sd': 'score-summary' }, [
-        el('caption', { text: 'Scores across the whole build' }),
+        el('caption', { text: compLabel('total') }),
         el('thead', null, [el('tr', null, heads.map(function (h) { return el('th', { scope: 'col', text: h }); }))])
       ]);
       var rows = el('tbody');
@@ -3340,7 +3318,7 @@
       var showScores = root.getAttribute('data-sd-score-summary') === 'true';
       q('item-title').textContent = row.name;
       q('item-meta').textContent = [row.id, row.place, row.group, row.unit ? 'per ' + row.unit : 'unit unknown',
-        row.item || showScores ? null : 'from the matrix: not listed in this file'].filter(Boolean).join(' · ');
+        row.item ? null : 'from the matrix: not listed in this file'].filter(Boolean).join(' · ');
       var body = clear(q('item-body'));
       if (fixesOn()) {
         body.appendChild(el('h4', { text: 'What the fixes did' }));
@@ -3356,11 +3334,9 @@
         row = row.chain;
       }
       if (showScores) body.appendChild(scoreSummary(row));
-      if (!showScores || D.explanations.length) {
-        body.appendChild(el('h4', { text: 'Why it differs' }));
-        body.appendChild(whyNode(row));
-        body.appendChild(el('p', { cls: 'sd-quiet', text: 'The explanations about this ' + D.item.one + ' first, then those about a step or ' + indWord(false) + ' in which it moved: those may not be about it. An explanation is a claim; it changes no class.' }));
-      }
+      body.appendChild(el('h4', { text: 'Why it differs' }));
+      body.appendChild(whyNode(row));
+      body.appendChild(el('p', { cls: 'sd-quiet', text: 'The explanations about this ' + D.item.one + ' first, then those about a step or ' + indWord(false) + ' in which it moved: those may not be about it. An explanation is a claim; it changes no class.' }));
       // the indicators, the one whose whole way lies furthest apart first
       var last = D.steps.length;
       var order = D.indicators.slice().sort(function (a, b) {
@@ -4033,15 +4009,19 @@
     }
 
     // one step by hand. "one": that step alone. "to" (Shift, or ⌘ or Ctrl, on the strip or in
-    // the list): every step from the one chosen before to this one.
+    // the list): every step from the one chosen before to this one. One step chosen in the
+    // list closes it and puts the focus on that step in the strip; a choice on the strip
+    // leaves the list as it was.
     function pickStep(k, how, fromList) {
       var anchor = view.anchor === null ? k : view.anchor;
       if (how === 'to') pickSet(stepsFrom(anchor, k));
       else {
         view.anchor = k;
         pickSet([k], true);
-        if (view.pickOpen) setPickerOpen(false);
-        if (fromList) focusStripButton(k + 1); // the whole way is the first button
+        if (fromList) {
+          setPickerOpen(false);
+          focusStripButton(k + 1); // the whole way is the first button
+        }
       }
     }
 
@@ -4389,7 +4369,7 @@
         var cell = e.target.closest ? e.target.closest('button[data-comp]') : null;
         if (!cell || !D) return;
         var comp = cell.getAttribute('data-comp');
-        if (comp === 'total') { view.anchor = null; pickSet(allSteps()); setPickerOpen(false); return; }
+        if (comp === 'total') { view.anchor = null; pickSet(allSteps()); return; }
         pickStep(stepIndex(comp), e.shiftKey || e.metaKey || e.ctrlKey ? 'to' : 'one');
       });
       // the arrow keys move along the strip, a step alone at a time; with Shift they grow or
@@ -4542,7 +4522,7 @@
     sizeAtLeast: sizeAtLeast, cellView: cellView, ratioView: ratioView, severityKey: severityKey, compareKeys: compareKeys,
     bandStep: bandStep, bandOf: bandOf, readJSON: readJSON, checkShape: checkShape, checkMatrix: checkMatrix, matrixRows: matrixRows,
     safeLink: safeLink, safeName: safeName, splitOf: splitOf, splitText: splitText, distance: distance, quantileTexts: quantileTexts, RANK: RANK,
-    judge: judge, measuredRangeStep: measuredRangeStep, runsOf: runsOf, runPair: runPair, noiseOfStates: noiseOfStates, endsKnown: endsKnown, statesCarryNoise: statesCarryNoise,
+    judge: judge, runsOf: runsOf, runPair: runPair, noiseOfStates: noiseOfStates, endsKnown: endsKnown, statesCarryNoise: statesCarryNoise,
     colourOf: colourOf, luminance: luminance, seenThrough: seenThrough, schemeIsDark: schemeIsDark,
     fixChosen: fixChosen, fixCompose: fixCompose, fixCounts: fixCounts, fixOwnCounts: fixOwnCounts, fixCountsDiffer: fixCountsDiffer, checkFixes: checkFixes,
     fixesAgainst: fixesAgainst, fixesProblem: fixesProblem, fixPageBlocks: fixPageBlocks, inOrder: inOrder,

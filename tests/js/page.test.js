@@ -380,6 +380,30 @@ test('a host can lead with the absolute scores from the first and last state', (
     assert.equal(rows[i][data.states[0].label], page.formatNumber(item.values[ind.id][0]));
     assert.equal(rows[i][data.states.at(-1).label], page.formatNumber(item.values[ind.id].at(-1)));
   });
+  // named with the file's own words for the two states, as the whole way is everywhere else
+  const caption = table.childNodes.find((n) => n.tagName === 'CAPTION');
+  assert.equal(caption.textContent, 'The whole way: ' + data.states[0].label + ' → ' + data.states.at(-1).label);
+});
+
+test('the scores a host asks for add to the drawer and hide nothing: why it differs, "none given" and "not listed" stay (review of #58)', () => {
+  const summed = (drawn) => { drawn.root.setAttribute('data-sd-score-summary', 'true'); return drawn; };
+  const heads = (drawn) => drawn.byId['item-body'].all().filter((n) => n.tagName === 'H4').map((n) => n.textContent);
+  // a listed item of a file that holds no explanation at all: it is said, not left out
+  const bare = example();
+  bare.explanations = [];
+  const drawn = summed(dom.page(bare));
+  const moved = bare.items.find((i) => Object.values(i.classes).some((cs) => cs.some((c) => !['agrees', 'within noise'].includes(c))));
+  drawn.open('sd.item=' + moved.id);
+  assert.equal(drawn.byId['item-body'].firstChild.firstChild.getAttribute('data-sd'), 'score-summary');
+  assert.ok(heads(drawn).includes('Why it differs'), heads(drawn).join(', '));
+  assert.match(drawn.byId['item-body'].textContent, /None given: no explanation in this file is about this product/);
+  // an item that came from the matrix is still said not to be listed, at the top and under why
+  const data = local();
+  const withScores = summed(dom.page(data, undefined, { globals: { SENTIER_DIAGNOSTICS_MATRIX: full() } }));
+  const unlisted = full().items.map((r) => r[0]).find((id) => !data.items.some((i) => i.id === id));
+  withScores.open('sd.item=' + unlisted);
+  assert.match(withScores.byId['item-meta'].textContent, /from the matrix: not listed in this file/);
+  assert.match(withScores.byId['item-body'].textContent, /Not listed in this file, so it carries no explanation of its own/);
 });
 
 test('the item view draws each result in its own row and column, and each part of a breakdown on its own line (issue 14)', () => {
@@ -3902,7 +3926,7 @@ test('a counts-only range keeps each selected step separate, including all-missi
   const drawn = dom.page(data);
   drawn.open('sd.steps=fix-1:rebuilt');
   assert.deepEqual(pressed(drawn), ['fix-1', 'rebuilt']);
-  assert.match(drawn.byId['step-said'].textContent, /separately/);
+  assert.match(drawn.byId['step-said'].textContent, /^Steps 1 and 2\. Each step is shown on its own\. .*the two ends of this run needs each product's results, which this file does not hold\.$/);
   assert.equal(drawn.byId.distributions.hidden, true);
   const tables = drawn.byId['indicator-table'].querySelectorAll('tbody[data-comp]');
   assert.deepEqual(tables.map((b) => b.getAttribute('data-comp')), ['fix-1', 'rebuilt']);
@@ -3955,19 +3979,25 @@ test('choosing one search result reveals the comparison and puts focus on its nu
   assert.equal(drawn.byId['pick-panel'].hidden, false);
 });
 
-test('a public range reuses a measured population only for identical score tables and rule', () => {
-  const states = ['a', 'b', 'b', 'c'].map(x => ({
-    kind: 'build', identity: {scores: x.repeat(64)}, noise: {measured: false, by: null}
-  }));
-  const steps = [0, 1, 2].map(k => ({id: String(k), tolerance: {value: 0.01}}));
-  const data = {states, steps};
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 1), 0);
-  assert.equal(page.measuredRangeStep(data, 'scores', 1, 2), 2);
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 2), -1);
-  steps[1].tolerance.value = 0.1;
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 1), -1);
-  steps[1].tolerance.value = 0.01;
-  states[2].noise = {measured: true, by: {climate: 0.5}};
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 1), -1);
-  assert.equal(page.measuredRangeStep(data, 'other', 0, 1), -1);
+test('a choice on the strip or with the arrow keys leaves the list as it was; "Every step: the whole way" in the list closes it (review of #58)', () => {
+  const drawn = dom.page(example());
+  const open = () => drawn.byId['pick-panel'].hidden === false && drawn.byId['pick-open'].getAttribute('aria-expanded') === 'true';
+  assert.ok(open(), 'four steps of items: the list starts open');
+  chipOf(drawn, 'fix-1').dispatch('click', {});
+  assert.ok(open(), 'a step clicked on the strip');
+  chipOf(drawn, 'fix-1').dispatch('keydown', { key: 'ArrowRight' });
+  assert.ok(open(), 'an arrow key');
+  chipOf(drawn, 'rebuilt').dispatch('click', { shiftKey: true });
+  assert.ok(open(), 'a run on the strip');
+  chipOf(drawn, 'total').dispatch('click', {});
+  assert.ok(open(), 'the whole way on the strip');
+  rowOf(drawn, 1).dispatch('click', {});
+  drawn.byId['pick-open'].dispatch('click', {});
+  drawn.byId['pick-all'].dispatch('click', {});
+  assert.ok(!open(), '"Every step: the whole way" in the list');
+  assert.equal(chipOf(drawn, 'total').focused, true);
+  assert.deepEqual(pressed(drawn), ['total', 'step-0', 'fix-1', 'rebuilt', 'mapping-2']);
+  // a file of counts starts with the list closed, whatever its length
+  const counts = dom.page(countsOf(example()));
+  assert.equal(counts.byId['pick-panel'].hidden, true);
 });
