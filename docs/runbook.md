@@ -14,10 +14,30 @@ python3 -m unittest discover -s tests -t .
 node --test tests/js/page.test.js
 ```
 
+```bash
+python3 scripts/shared_files.py check
+```
+
 The first runs the unit tests, the acceptance cases and the doctests of every module. The
-second runs the same acceptance cases against the page script. CI
-(`.github/workflows/ci.yml`) runs both, on Python 3.10 to 3.14, and also builds the
-package, installs it into a fresh environment and runs it from there.
+second runs the same acceptance cases against the page script. The third says whether the
+files of the shared frame are still the copies `site/shared.json` records. CI
+(`.github/workflows/ci.yml`) runs all three, the tests on Python 3.10 to 3.14, and also
+builds the package, installs it into a fresh environment and runs it from there.
+
+## Take a newer frame
+
+The page of its own wears the frame of the Sentier sites: `site/style.css`, its font, and
+the other files `site/shared.json` lists. They are copies from sentier-bafu and are never
+edited here; a change to them is a pull request to sentier-dev/sentier-bafu. Once it is
+merged there, take its commit here, in a pull request of its own:
+
+```bash
+python3 scripts/shared_files.py take ../sentier-bafu --commit COMMIT
+```
+
+`take` without `--set` takes the sets taken before (`frame`) and rewrites
+`site/shared.json`. Then run the tests and look at the example page. The build puts the
+files `page.FRAME` names into the package as they are (`setup.py`, `MANIFEST.in`).
 
 ## See the example
 
@@ -112,6 +132,7 @@ After a merge to `main`, on the merge commit:
 | `tables.py`, `from_tables.py` | Reading CSV tables by column name; building from a description |
 | `summary.py` | The Markdown summary |
 | `page.py`, `page/` | The static page and its writer |
+| `site/`, `scripts/shared_files.py`, `scripts/check_frame.py`, `scripts/sitebuild/theme.py` | The frame of the Sentier sites, copies from sentier-bafu (`site/shared.json`); never edited here |
 | `cli.py` | The command |
 | `example.py` | The made-up example |
 | `SPEC.md` | What all of it means |
