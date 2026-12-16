@@ -380,6 +380,30 @@ test('a host can lead with the absolute scores from the first and last state', (
     assert.equal(rows[i][data.states[0].label], page.formatNumber(item.values[ind.id][0]));
     assert.equal(rows[i][data.states.at(-1).label], page.formatNumber(item.values[ind.id].at(-1)));
   });
+  // named with the file's own words for the two states, as the whole way is everywhere else
+  const caption = table.childNodes.find((n) => n.tagName === 'CAPTION');
+  assert.equal(caption.textContent, 'The whole way: ' + data.states[0].label + ' → ' + data.states.at(-1).label);
+});
+
+test('the scores a host asks for add to the drawer and hide nothing: why it differs, "none given" and "not listed" stay (review of #58)', () => {
+  const summed = (drawn) => { drawn.root.setAttribute('data-sd-score-summary', 'true'); return drawn; };
+  const heads = (drawn) => drawn.byId['item-body'].all().filter((n) => n.tagName === 'H4').map((n) => n.textContent);
+  // a listed item of a file that holds no explanation at all: it is said, not left out
+  const bare = example();
+  bare.explanations = [];
+  const drawn = summed(dom.page(bare));
+  const moved = bare.items.find((i) => Object.values(i.classes).some((cs) => cs.some((c) => !['agrees', 'within noise'].includes(c))));
+  drawn.open('sd.item=' + moved.id);
+  assert.equal(drawn.byId['item-body'].firstChild.firstChild.getAttribute('data-sd'), 'score-summary');
+  assert.ok(heads(drawn).includes('Why it differs'), heads(drawn).join(', '));
+  assert.match(drawn.byId['item-body'].textContent, /None given: no explanation in this file is about this product/);
+  // an item that came from the matrix is still said not to be listed, at the top and under why
+  const data = local();
+  const withScores = summed(dom.page(data, undefined, { globals: { SENTIER_DIAGNOSTICS_MATRIX: full() } }));
+  const unlisted = full().items.map((r) => r[0]).find((id) => !data.items.some((i) => i.id === id));
+  withScores.open('sd.item=' + unlisted);
+  assert.match(withScores.byId['item-meta'].textContent, /from the matrix: not listed in this file/);
+  assert.match(withScores.byId['item-body'].textContent, /Not listed in this file, so it carries no explanation of its own/);
 });
 
 test('the item view draws each result in its own row and column, and each part of a breakdown on its own line (issue 14)', () => {
@@ -1331,6 +1355,48 @@ test('the claim line names every verdict on a move, "as claimed" first, in words
   assert.ok(!all.some((node) => /sd-good|sd-look/.test(node.className || '')));
 });
 
+test('a claim whose every entry lets any value of its reach move says what was checked: that the values lie in its reach', () => {
+  const asClaimed = (data, id) => Object.values(data.counts.steps[id]).reduce((a, b) => a + b.verdicts['as claimed'], 0);
+  const saidOf = (data, id) => { const drawn = dom.page(data); drawn.open('sd.step=' + id); return drawn.byId['step-said'].textContent; };
+  // a `must` entry beside the `may` one: the claim says which way and how far, and "as claimed" stays
+  const mixed = example();
+  assert.ok(asClaimed(mixed, 'mapping-2') > 0);
+  assert.match(saidOf(mixed, 'mapping-2'), /values? moved as claimed/);
+  assert.doesNotMatch(saidOf(mixed, 'mapping-2'), /stated reach/);
+  // only `may`, `any`, no `largest`, as a scope a program worked out: the same counts, other words
+  const reach = example();
+  reach.steps.find((s) => s.id === 'mapping-2').claim.scope = [{ indicators: ['x:water'], items: ['p02', 'p03', 'p04', 'p07', 'p10'], direction: 'any', largest: null, expect: 'may' }];
+  const said = saidOf(reach, 'mapping-2');
+  const count = asClaimed(reach, 'mapping-2');
+  assert.ok(said.includes(count + ' value' + (count === 1 ? '' : 's') + ' moved within the stated reach'), said);
+  assert.doesNotMatch(said, /moved as claimed/);
+  // one entry with a direction or a largest change is a claim of more than reach
+  for (const narrower of [{ direction: 'up' }, { largest: 0.5 }, { expect: 'must' }]) {
+    const data = example();
+    data.steps.find((s) => s.id === 'mapping-2').claim.scope = [{ indicators: ['x:water'], items: ['p02', 'p03', 'p04', 'p07', 'p10'], direction: 'any', largest: null, expect: 'may', ...narrower }];
+    assert.match(saidOf(data, 'mapping-2'), /moved as claimed/, JSON.stringify(narrower));
+  }
+});
+
+test('a claimed step with no counted verdict says no movement was counted, or that no pair has results on both sides', () => {
+  const quiet = (data) => {
+    for (const block of Object.values(data.counts.steps['fix-1'])) for (const v of Object.keys(block.verdicts)) block.verdicts[v] = 0;
+    return data;
+  };
+  const drawn = dom.page(quiet(example()));
+  drawn.open('sd.step=fix-1');
+  assert.match(drawn.byId['step-said'].textContent, /No movement was counted\./);
+  assert.doesNotMatch(drawn.byId['step-said'].textContent, /as claimed|No paired results/);
+  const counts = quiet(countsOf(example()));
+  for (const block of Object.values(counts.counts.steps['fix-1'])) {
+    for (const cls of Object.keys(block.classes)) block.classes[cls] = cls === 'missing' ? block.pairs : 0;
+  }
+  const unpaired = dom.page(counts);
+  unpaired.open('sd.step=fix-1');
+  assert.match(unpaired.byId['step-said'].textContent, /No paired results\./);
+  assert.doesNotMatch(unpaired.byId['step-said'].textContent, /No movement was counted|as claimed/);
+});
+
 test('a column whose only change is a missing value is not quietened as if nothing moved', () => {
   const data = example();
   const step = data.steps[0].id;
@@ -1685,11 +1751,13 @@ test('in a run, the steps where nothing moved and nothing was judged fold into o
   shown.open(runAddress(calm, 0, 2));
   const folded = tagged(shown.byId['step-said'], 'DETAILS');
   assert.equal(folded.length, 1);
-  assert.match(folded[0].textContent, /^Steps 0 and 1: nothing moved in any of them, as each claims\./);
+  assert.match(folded[0].textContent, /^Steps 0 and 1: nothing moved in any of them\./);
+  assert.match(folded[0].textContent, /No movement was counted\./);
+  assert.doesNotMatch(folded[0].textContent, /as each claims|Nothing moved, as claimed/);
   for (const k of [0, 1]) assert.ok(folded[0].textContent.includes('Step ' + k + ': ' + calm.steps[k].label), 'each is still there to open');
   assert.ok(!folded[0].textContent.includes('Step 2: '), 'the step that moved stays outside');
   assert.ok(shown.byId['step-said'].textContent.includes('Step 2: ' + calm.steps[2].label));
-  // a quiet step without a claim folds too, and the line no longer says each one claims it
+  // a quiet step without a claim folds too
   const unclaimed = JSON.parse(JSON.stringify(calm));
   unclaimed.steps[1].claim = null;
   for (const block of Object.values(unclaimed.counts.steps[unclaimed.steps[1].id])) block.verdicts = null;
@@ -3858,7 +3926,7 @@ test('a counts-only range keeps each selected step separate, including all-missi
   const drawn = dom.page(data);
   drawn.open('sd.steps=fix-1:rebuilt');
   assert.deepEqual(pressed(drawn), ['fix-1', 'rebuilt']);
-  assert.match(drawn.byId['step-said'].textContent, /separately/);
+  assert.match(drawn.byId['step-said'].textContent, /^Steps 1 and 2\. Each step is shown on its own\. .*the two ends of this run needs each product's results, which this file does not hold\.$/);
   assert.equal(drawn.byId.distributions.hidden, true);
   const tables = drawn.byId['indicator-table'].querySelectorAll('tbody[data-comp]');
   assert.deepEqual(tables.map((b) => b.getAttribute('data-comp')), ['fix-1', 'rebuilt']);
@@ -3911,19 +3979,25 @@ test('choosing one search result reveals the comparison and puts focus on its nu
   assert.equal(drawn.byId['pick-panel'].hidden, false);
 });
 
-test('a public range reuses a measured population only for identical score tables and rule', () => {
-  const states = ['a', 'b', 'b', 'c'].map(x => ({
-    kind: 'build', identity: {scores: x.repeat(64)}, noise: {measured: false, by: null}
-  }));
-  const steps = [0, 1, 2].map(k => ({id: String(k), tolerance: {value: 0.01}}));
-  const data = {states, steps};
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 1), 0);
-  assert.equal(page.measuredRangeStep(data, 'scores', 1, 2), 2);
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 2), -1);
-  steps[1].tolerance.value = 0.1;
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 1), -1);
-  steps[1].tolerance.value = 0.01;
-  states[2].noise = {measured: true, by: {climate: 0.5}};
-  assert.equal(page.measuredRangeStep(data, 'scores', 0, 1), -1);
-  assert.equal(page.measuredRangeStep(data, 'other', 0, 1), -1);
+test('a choice on the strip or with the arrow keys leaves the list as it was; "Every step: the whole way" in the list closes it (review of #58)', () => {
+  const drawn = dom.page(example());
+  const open = () => drawn.byId['pick-panel'].hidden === false && drawn.byId['pick-open'].getAttribute('aria-expanded') === 'true';
+  assert.ok(open(), 'four steps of items: the list starts open');
+  chipOf(drawn, 'fix-1').dispatch('click', {});
+  assert.ok(open(), 'a step clicked on the strip');
+  chipOf(drawn, 'fix-1').dispatch('keydown', { key: 'ArrowRight' });
+  assert.ok(open(), 'an arrow key');
+  chipOf(drawn, 'rebuilt').dispatch('click', { shiftKey: true });
+  assert.ok(open(), 'a run on the strip');
+  chipOf(drawn, 'total').dispatch('click', {});
+  assert.ok(open(), 'the whole way on the strip');
+  rowOf(drawn, 1).dispatch('click', {});
+  drawn.byId['pick-open'].dispatch('click', {});
+  drawn.byId['pick-all'].dispatch('click', {});
+  assert.ok(!open(), '"Every step: the whole way" in the list');
+  assert.equal(chipOf(drawn, 'total').focused, true);
+  assert.deepEqual(pressed(drawn), ['total', 'step-0', 'fix-1', 'rebuilt', 'mapping-2']);
+  // a file of counts starts with the list closed, whatever its length
+  const counts = dom.page(countsOf(example()));
+  assert.equal(counts.byId['pick-panel'].hidden, true);
 });

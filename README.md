@@ -62,6 +62,7 @@ Licence: MIT, see [LICENSE](LICENSE). The page's font, Nunito, is under the SIL 
 
 ## Inventory quality
 
-The Python package also measures inventory and mapping quality from project-supplied
-evidence. It includes weighted quality bands, baseline comparisons, draft Environmental
-Footprint ratings and exchange uncertainty checks. [Inventory quality interfaces](docs/inventory-quality.md)
+The inventory quality measurements that were `sentier_diagnostics.quality` (#49) are
+[sentier-quality](https://github.com/sentier-dev/sentier-quality): this package counts what
+changed between results and does not score. Code that imported
+`sentier_diagnostics.quality` imports `sentier_quality`; the release v0.1.0 never held it.
