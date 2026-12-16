@@ -2628,7 +2628,7 @@
       if (isSet(k)) {
         if (countsView()) {
           node.appendChild(el('p', null, [el('strong', { text: capital(askedWords(view.set)) + '. ' }),
-            'Each selected step is shown separately. The same ' + D.item.one + ' can move in several steps. Comparing the ends of this range requires individual results.']));
+            'Each step is shown on its own. The same ' + D.item.one + ' can move in several steps, so comparing the two ends of this run needs each ' + D.item.one + '\'s results, which this file does not hold.']));
         } else renderSetSaid(node);
         return;
       }
@@ -4002,15 +4002,19 @@
     }
 
     // one step by hand. "one": that step alone. "to" (Shift, or ⌘ or Ctrl, on the strip or in
-    // the list): every step from the one chosen before to this one.
+    // the list): every step from the one chosen before to this one. One step chosen in the
+    // list closes it and puts the focus on that step in the strip; a choice on the strip
+    // leaves the list as it was.
     function pickStep(k, how, fromList) {
       var anchor = view.anchor === null ? k : view.anchor;
       if (how === 'to') pickSet(stepsFrom(anchor, k));
       else {
         view.anchor = k;
         pickSet([k], true);
-        if (view.pickOpen) setPickerOpen(false);
-        if (fromList) focusStripButton(k + 1); // the whole way is the first button
+        if (fromList) {
+          setPickerOpen(false);
+          focusStripButton(k + 1); // the whole way is the first button
+        }
       }
     }
 
@@ -4358,7 +4362,7 @@
         var cell = e.target.closest ? e.target.closest('button[data-comp]') : null;
         if (!cell || !D) return;
         var comp = cell.getAttribute('data-comp');
-        if (comp === 'total') { view.anchor = null; pickSet(allSteps()); setPickerOpen(false); return; }
+        if (comp === 'total') { view.anchor = null; pickSet(allSteps()); return; }
         pickStep(stepIndex(comp), e.shiftKey || e.metaKey || e.ctrlKey ? 'to' : 'one');
       });
       // the arrow keys move along the strip, a step alone at a time; with Shift they grow or

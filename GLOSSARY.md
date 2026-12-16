@@ -12,6 +12,7 @@ The words this repository uses, each in one line. [SPEC.md](SPEC.md) says the re
 - **Whole way**: from the first state to the last, every step together.
 - **Run of steps**: two or more steps that follow each other, short of the whole way; compared as the two built states it lies between. Steps apart are not compared on a chain.
 - **Pair**: one item in one indicator, before and after a step.
+- **Paired result**: a pair with a result on both sides. A missing pair is a pair, and no paired result; a file of counts shows how many there are (`pairs` less `missing`).
 - **Class**: what a pair is, by one rule: agrees, within noise, differs, beyond 10x, zero reference, zero result, sign change, near zero, missing.
 - **Moved**: a pair of class differs, beyond 10x, zero reference, zero result or sign change. Only these have a direction.
 - **Direction**: up where the result after is larger as a signed number, down otherwise.

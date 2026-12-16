@@ -3882,7 +3882,7 @@ test('a counts-only range keeps each selected step separate, including all-missi
   const drawn = dom.page(data);
   drawn.open('sd.steps=fix-1:rebuilt');
   assert.deepEqual(pressed(drawn), ['fix-1', 'rebuilt']);
-  assert.match(drawn.byId['step-said'].textContent, /separately/);
+  assert.match(drawn.byId['step-said'].textContent, /^Steps 1 and 2\. Each step is shown on its own\. .*the two ends of this run needs each product's results, which this file does not hold\.$/);
   assert.equal(drawn.byId.distributions.hidden, true);
   const tables = drawn.byId['indicator-table'].querySelectorAll('tbody[data-comp]');
   assert.deepEqual(tables.map((b) => b.getAttribute('data-comp')), ['fix-1', 'rebuilt']);
@@ -3933,4 +3933,27 @@ test('choosing one search result reveals the comparison and puts focus on its nu
   drawn.byId['pick-open'].dispatch('click', {});
   rowOf(drawn, 2).dispatch('click', { shiftKey: true });
   assert.equal(drawn.byId['pick-panel'].hidden, false);
+});
+
+test('a choice on the strip or with the arrow keys leaves the list as it was; "Every step: the whole way" in the list closes it (review of #58)', () => {
+  const drawn = dom.page(example());
+  const open = () => drawn.byId['pick-panel'].hidden === false && drawn.byId['pick-open'].getAttribute('aria-expanded') === 'true';
+  assert.ok(open(), 'four steps of items: the list starts open');
+  chipOf(drawn, 'fix-1').dispatch('click', {});
+  assert.ok(open(), 'a step clicked on the strip');
+  chipOf(drawn, 'fix-1').dispatch('keydown', { key: 'ArrowRight' });
+  assert.ok(open(), 'an arrow key');
+  chipOf(drawn, 'rebuilt').dispatch('click', { shiftKey: true });
+  assert.ok(open(), 'a run on the strip');
+  chipOf(drawn, 'total').dispatch('click', {});
+  assert.ok(open(), 'the whole way on the strip');
+  rowOf(drawn, 1).dispatch('click', {});
+  drawn.byId['pick-open'].dispatch('click', {});
+  drawn.byId['pick-all'].dispatch('click', {});
+  assert.ok(!open(), '"Every step: the whole way" in the list');
+  assert.equal(chipOf(drawn, 'total').focused, true);
+  assert.deepEqual(pressed(drawn), ['total', 'step-0', 'fix-1', 'rebuilt', 'mapping-2']);
+  // a file of counts starts with the list closed, whatever its length
+  const counts = dom.page(countsOf(example()));
+  assert.equal(counts.byId['pick-panel'].hidden, true);
 });
