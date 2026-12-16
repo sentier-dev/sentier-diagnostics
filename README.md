@@ -58,7 +58,7 @@ Python 3.10 or later, standard library only.
 
 Status: first release, `v0.1.0`. See its [release notes](https://github.com/sentier-dev/sentier-diagnostics/releases/tag/v0.1.0).
 
-Licence: MIT, see [LICENSE](LICENSE).
+Licence: MIT, see [LICENSE](LICENSE). The page's font, Nunito, is under the SIL Open Font License 1.1 ([OFL.txt](site/assets/OFL.txt)); see [NOTICE](NOTICE).
 
 ## Inventory quality
 

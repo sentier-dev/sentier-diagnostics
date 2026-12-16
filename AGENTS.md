@@ -17,8 +17,9 @@ their checksums.
   which `write()` puts beside `index.html`.
 - `standalone.css` holds the layout of the page of its own and nothing else: its colours,
   tokens, font and ground all come from the frame.
-- The page is light only: every style here is light, with `color-scheme: light`.
-  `tests/test_frame.py` fails on a style that follows a dark setting of the reader's
-  system.
+- The page of its own is light only (`color-scheme: light`). No style sheet here follows
+  a dark setting of the reader's system, and `tests/test_frame.py` fails on one.
+  `diagnostics.css` keeps its colours for a dark host page (`data-sd-scheme="dark"`),
+  which the script sets from the host's own colours: keep them.
 
 Why the frame is as it is: `site/README.md` in sentier-bafu, under that heading.
