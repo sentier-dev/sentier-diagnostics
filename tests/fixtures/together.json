@@ -765,7 +765,7 @@
     "not_listed": 0,
     "qualifying": 3
    },
-   "made_by": "sentier-diagnostics 0.1.0",
+   "made_by": "sentier-diagnostics 0.2.0",
    "matrix": {
     "file": "matrix.json",
     "items": 4
@@ -2469,7 +2469,7 @@
     "not_listed": 0,
     "qualifying": 1
    },
-   "made_by": "sentier-diagnostics 0.1.0",
+   "made_by": "sentier-diagnostics 0.2.0",
    "matrix": {
     "file": "matrix.json",
     "items": 2

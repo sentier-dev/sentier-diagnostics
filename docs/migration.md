@@ -24,14 +24,14 @@ the two are explained in writing (the parity step of each move).
 A package, never a copied file. Standard library only, Python 3.10 or later.
 
 - **By tag** in the project's lock file (sentier-bafu-agribalyse, with `uv`):
-  `sentier-diagnostics @ git+https://github.com/sentier-dev/sentier-diagnostics@v0.1.0`.
+  `sentier-diagnostics @ git+https://github.com/sentier-dev/sentier-diagnostics@v0.2.0`.
 - **By commit** in one pins file (sentier-bafu's `scripts/release_build/pins.toml`).
 - **Tags are never moved or deleted.** A fresh clone runs `uv sync --offline` from its cache,
   so a moved tag would break it silently. A fix is a new tag.
 - A site copies the page's files from `sentier_diagnostics.page.assets()` and writes the
   data with `page.as_script("SENTIER_DIAGNOSTICS", data)`, or calls `page.write`.
 
-The first tag is `v0.1.0`.
+The latest tag is `v0.2.0`.
 
 ## 1. The trial dashboard (sentier-bafu-agribalyse)
 
@@ -41,7 +41,7 @@ two ways that disagree.
 
 **Steps.**
 
-1. Pin `v0.1.0`. Write a function that turns a trial's results into a chain: the ADEME
+1. Pin `v0.2.0`. Write a function that turns a trial's results into a chain: the ADEME
    published results (state 0, `kind: "published"`), the strict BAFU build, then one
    state per accepted amendment. Step 1 of the trial's own chain (AGRIBALYSE rebuilt on
    ecoinvent) is sentier-agribalyse's build; include it where its results may be read

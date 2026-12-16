@@ -44,7 +44,7 @@ assets = page.assets()                # diagnostics.js and diagnostics.css, to c
 Install it in a project, pinned to a tag:
 
 ```bash
-uv add "sentier-diagnostics @ git+https://github.com/sentier-dev/sentier-diagnostics@v0.1.0"
+uv add "sentier-diagnostics @ git+https://github.com/sentier-dev/sentier-diagnostics@v0.2.0"
 ```
 
 Python 3.10 or later, standard library only.
@@ -56,7 +56,7 @@ Python 3.10 or later, standard library only.
 - [docs/migration.md](docs/migration.md): how the existing dashboards move here and retire.
 - [GLOSSARY.md](GLOSSARY.md), [MAINTAINERS.md](MAINTAINERS.md), [NOTICE](NOTICE).
 
-Status: first release, `v0.1.0`. See its [release notes](https://github.com/sentier-dev/sentier-diagnostics/releases/tag/v0.1.0).
+Status: `v0.2.0`. See its [release notes](https://github.com/sentier-dev/sentier-diagnostics/releases/tag/v0.2.0).
 
 Licence: MIT, see [LICENSE](LICENSE). The page's font, Nunito, is under the SIL Open Font License 1.1 ([OFL.txt](site/assets/OFL.txt)); see [NOTICE](NOTICE).
 
@@ -65,4 +65,4 @@ Licence: MIT, see [LICENSE](LICENSE). The page's font, Nunito, is under the SIL 
 The inventory quality measurements that were `sentier_diagnostics.quality` (#49) are
 [sentier-quality](https://github.com/sentier-dev/sentier-quality): this package counts what
 changed between results and does not score. Code that imported
-`sentier_diagnostics.quality` imports `sentier_quality`; the release v0.1.0 never held it.
+`sentier_diagnostics.quality` imports `sentier_quality`; no release ever held it.

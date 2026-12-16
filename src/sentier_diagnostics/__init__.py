@@ -5,4 +5,4 @@ counted with one rule and held against its claim, the whole difference attribute
 steps, and a static page that shows it. Standard library only; no data.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
