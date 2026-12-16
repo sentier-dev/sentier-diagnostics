@@ -2200,12 +2200,24 @@
       if (still.length) said += '; nothing changed in ' + still.length + ' ' + indWord(still.length !== 1);
       return said;
     }
+    function claimVerdicts(claim, counts, unpaired) {
+      if (!counts.length) return unpaired ? ' No paired results.' : ' No movement was counted.';
+      var reachOnly = claim.scope.length > 0 && claim.scope.every(function (entry) {
+        return entry.expect === 'may' && entry.direction === 'any' && entry.largest === null;
+      });
+      var matched = reachOnly ? 'moved within the stated reach' : 'moved as claimed';
+      return ' ' + counts.map(function (pair) {
+        var verdict = pair[0], count = pair[1];
+        var label = verdict === 'as claimed' ? matched : verdict;
+        return n(count) + (count === 1 ? ' value ' : ' values ') + label +
+          (LOOK_MARK[verdict] ? ' ' + LOOK_MARK[verdict] : '');
+      }).join(', ') + '.';
+    }
     function fixClaimParts(one) {
       if (!one.claim) return [el('span', { cls: 'sd-quiet', text: 'none: what moves here is counted, not judged.' })];
       var found = fixVerdictCounts(one, ['as claimed'].concat(LOOK));
-      return [one.claim.text, ' ', badge(one.claim.by), el('span', { cls: 'sd-verdicts', text: found.length
-        ? ' ' + found.map(function (p) { return n(p[1]) + ' ' + (p[1] === 1 ? 'value' : 'values') + ' ' + (p[0] === 'as claimed' ? 'moved as claimed' : p[0]) + (LOOK_MARK[p[0]] ? ' ' + LOOK_MARK[p[0]] : ''); }).join(', ') + '.'
-        : ' Nothing moved, as claimed.' })];
+      return [one.claim.text, ' ', badge(one.claim.by),
+        el('span', { cls: 'sd-verdicts', text: claimVerdicts(one.claim, found) })];
     }
     // under the list: the set, its label and what it means, each fix with its claim and what
     // that claim found in the fix alone, and the set's tolerance and noise
@@ -2247,8 +2259,7 @@
       if (quiet.length < 2) { while (folded.childNodes.length) list.appendChild(folded.childNodes[0]); quiet = []; }
       if (list.childNodes.length) node.appendChild(list);
       if (quiet.length) {
-        node.appendChild(el('details', { cls: 'sd-quiet-steps' }, [el('summary', { text: quiet.length + ' of these fixes change nothing on their own' +
-          (quiet.every(function (id) { return fixById(id).claim; }) ? ', as each claims.' : '.') }), folded]));
+        node.appendChild(el('details', { cls: 'sd-quiet-steps' }, [el('summary', { text: quiet.length + ' of these fixes change nothing on their own.' }), folded]));
       }
       var cannot = 0;
       Object.keys(C.fixes.cannot_add).forEach(function (ind) { cannot += C.fixes.cannot_add[ind].length; });
@@ -2591,10 +2602,7 @@
     function claimParts(s) {
       if (!s.claim) return [el('span', { cls: 'sd-quiet', text: 'none: what moves here is counted, not judged.' })];
       var claim = [s.claim.text, ' ', badge(s.claim.by)];
-      var found = verdictsOf(s);
-      claim.push(el('span', { cls: 'sd-verdicts', text: found.length
-        ? ' ' + found.map(function (p) { return n(p[1]) + ' ' + (p[1] === 1 ? 'value' : 'values') + ' ' + (p[0] === 'as claimed' ? 'moved as claimed' : p[0]) + (LOOK_MARK[p[0]] ? ' ' + LOOK_MARK[p[0]] : ''); }).join(', ') + '.'
-        : noPairedResults(s.id) ? ' No paired results.' : ' Nothing moved, as claimed.' }));
+      claim.push(el('span', { cls: 'sd-verdicts', text: claimVerdicts(s.claim, verdictsOf(s), noPairedResults(s.id)) }));
       if (s.claim.scope.some(function (e) { return e.items === null; })) {
         claim.push(el('span', { cls: 'sd-quiet', text: ' Its list of ' + D.item.many + ' is not in this file' + (s.claim.reach !== null ? ' (' + n(s.claim.reach) + ')' : '') + ': its verdicts were worked out by its writer.' }));
       }
@@ -2694,9 +2702,8 @@
       if (quiet.length < 2) { while (folded.childNodes.length) list.appendChild(folded.childNodes[0]); quiet = []; }
       if (list.childNodes.length) node.appendChild(list);
       if (quiet.length) {
-        var claimed = quiet.every(function (k) { return D.steps[k].claim; });
         node.appendChild(el('details', { cls: 'sd-quiet-steps' }, [el('summary', { text: 'Steps ' + runWords(runsOf(quiet)) +
-          ': nothing moved in any of them' + (claimed ? ', as each claims.' : '.') }), folded]));
+          ': nothing moved in any of them.' }), folded]));
       }
       node.appendChild(el('p', { cls: 'sd-quiet', text: 'Tolerance ' + C.tolerance + ', the largest of these steps. Noise ' + runNoiseSaid(C.set[0], C.set[C.set.length - 1]) +
         '. No verdict: each claim is judged in its own step. This page works out the classes with the rule of the file, from the two states, after holding it to the file\'s own class of each of these steps for every ' + D.item.one + '.' }));
