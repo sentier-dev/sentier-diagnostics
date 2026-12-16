@@ -26,7 +26,7 @@ The words this repository uses, each in one line. [SPEC.md](SPEC.md) says the re
 - **Attribution**: the split of an item's whole difference into the steps' differences.
 - **Explanation**: text about a step, an indicator or an item, with its **origin** (person, code or model) and its **finding** (a reason, or none found). It changes no count.
 - **Breakdown**: what one item's result is made of, before and after one step.
-- **Tier**: whether a file lists items (`items`) or holds counts only (`counts`).
+- **Tier**: whether a file lists items (`items`: **a file of items**) or holds counts only (`counts`: **a file of counts**).
 - **Audience**: whether a file's writer says it may be published (`public`) or not (`local`).
 - **Listed items**: the items a file holds, the worst first, up to `listed`.
 - **Matrix**: every item of a local file, listed or not, in a second file the page loads after it has drawn.

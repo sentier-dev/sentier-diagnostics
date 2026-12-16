@@ -710,8 +710,8 @@ a host keeps the page out of the address with `data-sd-address="off"`: the page 
 its parts itself, neither reads nor writes the address, and no address opens it. The
 attribute is read once, when the page is mounted. A host that wants to open a step or an
 item on such a page has no call for it yet. An
-address naming a step the file does not have, steps apart, or a run in an item-tier file that the page cannot judge
-(no complete item results), says so and shows the whole way. Below
+address naming a step the file does not have, steps apart, or a run in a file of items that
+the page cannot judge (no complete item results), says so and shows the whole way. Below
 them, each closed until a reader opens it: the steps and the whole way (10.2), the worst
 values (10.4), the explanations and the rule (10.7). A host's page never offers to open a
 file; it says only why nothing is drawn.
@@ -720,10 +720,12 @@ The line of the chosen step or fix names every verdict on a move with its count,
 claimed" first ("40 values moved as claimed, 2 off claim ◐"). Where every entry of the
 claim is `may`, `any` and without `largest`, as a scope a program worked out is (section
 6), "as claimed" says only that the value lies in the claim's reach: the line says "moved
-within the stated reach", and the file keeps the verdict "as claimed". Where no verdict on
-a move is counted, the line says "No movement was counted", and "No paired results" in a
-counts-only comparison where no pair has results on both sides. It gives the verdicts
-weight, not colour: a verdict is not an approval (ADR 0010, A20).
+within the stated reach", and the file keeps the verdict "as claimed". Where a claim holds
+such an entry beside a narrower one, the line says "moved as claimed" for the whole count:
+the count is not split by entry, so some of those values may lie only in the reach. Where
+no verdict on a move is counted, the line says "No movement was counted", and "No paired
+results" in a counts-only comparison where no pair has results on both sides. It gives the
+verdicts weight, not colour: a verdict is not an approval (ADR 0010, A20).
 
 ### 10.1 Header
 The title, the file's `about`, and one quiet line: how many items and indicators, how many
@@ -747,8 +749,9 @@ step in the list, or "Every step: the whole way", closes the list and puts the f
 was chosen in the strip; a choice on the strip or with the arrow keys leaves the list as it
 was. Shift keeps the list open to choose a run; consecutive steps of one kind under one
 heading that chooses their run; a search by number, name or kind; "Only steps where
-something moved"; "Every step: the whole way". In an item-tier file without every item the list explains why a run
-cannot be judged yet. In a file of counts a run shows the file's counts of each of its steps.
+something moved"; "Every step: the whole way". In a file of items that
+does not hold every item the list explains why a run cannot be judged yet. In a file of
+counts a run shows the file's counts of each of its steps.
 
 ### 10.2 Steps and the whole way
 Steps are numbered from 0 where the first state is `published`: step 0 is then the
