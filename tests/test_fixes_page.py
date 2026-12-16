@@ -19,7 +19,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sentier_diagnostics import chain, cli, fixes, matrix, page
+from sentier_diagnostics import chain, claims, cli, fixes, matrix, page
 
 from .helpers import A, B
 from .test_fixes import (
@@ -168,6 +168,24 @@ def below_zero():
     return f, data, full
 
 
+def two_that_change_nothing():
+    """Two fixes that change nothing on their own, each with a claim that nothing moves, beside
+    one that changes a value: x and y leave every result of the base as it was; z moves p1 in A
+    from 1.0 to 1.2. A page folds x and y into one line, and that line says only what was
+    counted: a claim met is not repeated there as if the page approved it."""
+    data, full = chain_and_matrix()
+    nothing = claims.claim("Nothing moves.", by=claims.origin("person", "A. Author"))
+    f = fixes.build(
+        "Two fixes that change nothing", data=data, full=full, base="s1",
+        fixes=[fixes.fix("x", "Fix x", kind="amount", claim=nothing),
+               fixes.fix("y", "Fix y", kind="amount", claim=nothing),
+               fixes.fix("z", "Fix z", kind="mapping")],
+        results={"x": {}, "y": {}, "z": {A: {"p1": 1.2}}},
+        interactions=checked_pairs(),
+    )  # fmt: skip
+    return f, data, full
+
+
 def files() -> dict[str, dict]:
     """The made-up files, each checked clean."""
     pair_and_built = made(noise_a=measured(1e-3), noise_b=measured(2e-3), release=True,
@@ -200,7 +218,7 @@ def pages() -> dict[str, dict]:
     interactions were not checked and whose set was not built, so that their sum is estimated;
     a built set that is a state of the chain; and the files above that a page draws
     differently: no sum, covers in order, sized pairs, a published base, a fix within its noise,
-    a pair inside a build; and values below zero."""
+    a pair inside a build; values below zero; and two fixes that change nothing."""
     found = {
         "fixes that need others": with_requires(),
         "an estimated sum": made(interactions="unchecked", built=False),
@@ -212,6 +230,7 @@ def pages() -> dict[str, dict]:
         "a fix within its noise": within_noise(),
         "a pair inside a build": a_pair_inside_a_build(),
         "values below zero": below_zero(),
+        "two fixes that change nothing": two_that_change_nothing(),
     }
     return {name: {"data": data, "matrix": full, "fixes": f} for name, (f, data, full) in found.items()}
 

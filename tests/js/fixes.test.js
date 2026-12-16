@@ -165,6 +165,17 @@ test('a fix that allows any movement in its reach describes exactly what was che
   assert.match(said, /1 value not claimed/);
 });
 
+test('fixes that change nothing on their own fold into one line, which says only what was counted', () => {
+  const d = drawn('two fixes that change nothing', 'set=x,y,z');
+  const folded = d.byId['step-said'].all().filter((n) => n.tagName === 'DETAILS');
+  assert.equal(folded.length, 1);
+  // each of the two claims that nothing moves, and nothing did: the line still does not say "as claimed"
+  assert.equal(folded[0].childNodes[0].textContent, '2 of these fixes change nothing on their own.');
+  for (const label of ['Fix x', 'Fix y']) assert.ok(folded[0].textContent.includes(label + '. '), label);
+  assert.ok(!folded[0].textContent.includes('Fix z. '), 'the fix that changes a value stays outside');
+  assert.doesNotMatch(d.byId['step-said'].textContent, /as each claims|Nothing moved, as claimed/);
+});
+
 test('a page with no file of fixes shows no choice of them', () => {
   const p = pageOf('fixes that need others');
   const d = dom.page(p.data, undefined, { standalone: true, globals: { SENTIER_DIAGNOSTICS_MATRIX: p.matrix } });

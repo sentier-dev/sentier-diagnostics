@@ -713,13 +713,14 @@ them, each closed until a reader opens it: the steps and the whole way (10.2), t
 values (10.4), the explanations and the rule (10.7). A host's page never offers to open a
 file; it says only why nothing is drawn.
 
-The chosen step or fix lists each verdict on a move with its count. If every scope entry
-allows movement in either direction and of any size, the page says how many values
-“moved within the stated reach”. Such a claim checks which items and indicators could
-move. A claim with a direction, size limit or required move retains “moved as claimed”.
-When all counts on this line are zero, it reads “No movement was counted”. The file keeps
-the verdict names from section 6 in both cases. Counts use weight and neutral colour
-(ADR 0010, A20).
+The line of the chosen step or fix names every verdict on a move with its count, "as
+claimed" first ("40 values moved as claimed, 2 off claim ◐"). Where every entry of the
+claim is `may`, `any` and without `largest`, as a scope a program worked out is (section
+6), "as claimed" says only that the value lies in the claim's reach: the line says "moved
+within the stated reach", and the file keeps the verdict "as claimed". Where no verdict on
+a move is counted, the line says "No movement was counted", and "No paired results" in a
+counts-only comparison where no pair has results on both sides. It gives the verdicts
+weight, not colour: a verdict is not an approval (ADR 0010, A20).
 
 ### 10.1 Header
 The title, the file's `about`, and one quiet line: how many items and indicators, how many

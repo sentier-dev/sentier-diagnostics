@@ -1331,6 +1331,48 @@ test('the claim line names every verdict on a move, "as claimed" first, in words
   assert.ok(!all.some((node) => /sd-good|sd-look/.test(node.className || '')));
 });
 
+test('a claim whose every entry lets any value of its reach move says what was checked: that the values lie in its reach', () => {
+  const asClaimed = (data, id) => Object.values(data.counts.steps[id]).reduce((a, b) => a + b.verdicts['as claimed'], 0);
+  const saidOf = (data, id) => { const drawn = dom.page(data); drawn.open('sd.step=' + id); return drawn.byId['step-said'].textContent; };
+  // a `must` entry beside the `may` one: the claim says which way and how far, and "as claimed" stays
+  const mixed = example();
+  assert.ok(asClaimed(mixed, 'mapping-2') > 0);
+  assert.match(saidOf(mixed, 'mapping-2'), /values? moved as claimed/);
+  assert.doesNotMatch(saidOf(mixed, 'mapping-2'), /stated reach/);
+  // only `may`, `any`, no `largest`, as a scope a program worked out: the same counts, other words
+  const reach = example();
+  reach.steps.find((s) => s.id === 'mapping-2').claim.scope = [{ indicators: ['x:water'], items: ['p02', 'p03', 'p04', 'p07', 'p10'], direction: 'any', largest: null, expect: 'may' }];
+  const said = saidOf(reach, 'mapping-2');
+  const count = asClaimed(reach, 'mapping-2');
+  assert.ok(said.includes(count + ' value' + (count === 1 ? '' : 's') + ' moved within the stated reach'), said);
+  assert.doesNotMatch(said, /moved as claimed/);
+  // one entry with a direction or a largest change is a claim of more than reach
+  for (const narrower of [{ direction: 'up' }, { largest: 0.5 }, { expect: 'must' }]) {
+    const data = example();
+    data.steps.find((s) => s.id === 'mapping-2').claim.scope = [{ indicators: ['x:water'], items: ['p02', 'p03', 'p04', 'p07', 'p10'], direction: 'any', largest: null, expect: 'may', ...narrower }];
+    assert.match(saidOf(data, 'mapping-2'), /moved as claimed/, JSON.stringify(narrower));
+  }
+});
+
+test('a claimed step with no counted verdict says no movement was counted, or that no pair has results on both sides', () => {
+  const quiet = (data) => {
+    for (const block of Object.values(data.counts.steps['fix-1'])) for (const v of Object.keys(block.verdicts)) block.verdicts[v] = 0;
+    return data;
+  };
+  const drawn = dom.page(quiet(example()));
+  drawn.open('sd.step=fix-1');
+  assert.match(drawn.byId['step-said'].textContent, /No movement was counted\./);
+  assert.doesNotMatch(drawn.byId['step-said'].textContent, /as claimed|No paired results/);
+  const counts = quiet(countsOf(example()));
+  for (const block of Object.values(counts.counts.steps['fix-1'])) {
+    for (const cls of Object.keys(block.classes)) block.classes[cls] = cls === 'missing' ? block.pairs : 0;
+  }
+  const unpaired = dom.page(counts);
+  unpaired.open('sd.step=fix-1');
+  assert.match(unpaired.byId['step-said'].textContent, /No paired results\./);
+  assert.doesNotMatch(unpaired.byId['step-said'].textContent, /No movement was counted|as claimed/);
+});
+
 test('a column whose only change is a missing value is not quietened as if nothing moved', () => {
   const data = example();
   const step = data.steps[0].id;
