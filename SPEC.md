@@ -547,7 +547,10 @@ site may hold it anywhere, even twice. The site loads `diagnostics.js` and
 `diagnostics.css` from `page.assets()`; the script mounts into every such element (a site
 that draws it later marks it `="manual"` and calls `SentierDiagnostics.mount(element,
 {data})`). `data-sd-base` names where the files it loads lie, and `title=False` leaves the
-heading to the site. The script sets the document's title only on a page of its own.
+heading to the site. `score_summary=True` (`data-sd-score-summary="true"`) puts a table at
+the top of the item drawer: the item's result in the first and the last state for every
+indicator, under the names the file gives the two states (10.6). The script sets the
+document's title only on a page of its own.
 It uses the host's document through the DOM's own members (it makes its elements, finds
 its roots, waits for the document to load, reads the focus, puts a script in the head and
 sets the title), so that an element of the host named after one of them (an
@@ -836,7 +839,10 @@ the page while the drawer is open leaves it no longer drawn above the rest; the 
 it above again, as it was, at the change that moved it. First **why it differs**: the explanations about
 the item, then those about a step or an indicator in which it moved (said to be so, as they
 may not be about it), or "none given" when the file holds neither; the file holds every
-explanation, so this "none" is never said over a part of a list. Then per indicator, the
+explanation, so this "none" is never said over a part of a list. A host that asks for the
+item's results of the whole way (`score_summary=True`) has them in one table above this,
+captioned "The whole way: " and the labels of the first and the last state; it adds to the
+drawer and leaves out nothing of it. Then per indicator, the
 one whose whole way lies furthest apart first: both sides in every state, the class,
 verdict and signed share of each step, the share nothing explains and the sum of the shares
 (or why there are none: section 7). Then its breakdowns where they are in the file and fit

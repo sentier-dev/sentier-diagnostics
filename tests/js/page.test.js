@@ -380,6 +380,30 @@ test('a host can lead with the absolute scores from the first and last state', (
     assert.equal(rows[i][data.states[0].label], page.formatNumber(item.values[ind.id][0]));
     assert.equal(rows[i][data.states.at(-1).label], page.formatNumber(item.values[ind.id].at(-1)));
   });
+  // named with the file's own words for the two states, as the whole way is everywhere else
+  const caption = table.childNodes.find((n) => n.tagName === 'CAPTION');
+  assert.equal(caption.textContent, 'The whole way: ' + data.states[0].label + ' → ' + data.states.at(-1).label);
+});
+
+test('the scores a host asks for add to the drawer and hide nothing: why it differs, "none given" and "not listed" stay (review of #58)', () => {
+  const summed = (drawn) => { drawn.root.setAttribute('data-sd-score-summary', 'true'); return drawn; };
+  const heads = (drawn) => drawn.byId['item-body'].all().filter((n) => n.tagName === 'H4').map((n) => n.textContent);
+  // a listed item of a file that holds no explanation at all: it is said, not left out
+  const bare = example();
+  bare.explanations = [];
+  const drawn = summed(dom.page(bare));
+  const moved = bare.items.find((i) => Object.values(i.classes).some((cs) => cs.some((c) => !['agrees', 'within noise'].includes(c))));
+  drawn.open('sd.item=' + moved.id);
+  assert.equal(drawn.byId['item-body'].firstChild.firstChild.getAttribute('data-sd'), 'score-summary');
+  assert.ok(heads(drawn).includes('Why it differs'), heads(drawn).join(', '));
+  assert.match(drawn.byId['item-body'].textContent, /None given: no explanation in this file is about this product/);
+  // an item that came from the matrix is still said not to be listed, at the top and under why
+  const data = local();
+  const withScores = summed(dom.page(data, undefined, { globals: { SENTIER_DIAGNOSTICS_MATRIX: full() } }));
+  const unlisted = full().items.map((r) => r[0]).find((id) => !data.items.some((i) => i.id === id));
+  withScores.open('sd.item=' + unlisted);
+  assert.match(withScores.byId['item-meta'].textContent, /from the matrix: not listed in this file/);
+  assert.match(withScores.byId['item-body'].textContent, /Not listed in this file, so it carries no explanation of its own/);
 });
 
 test('the item view draws each result in its own row and column, and each part of a breakdown on its own line (issue 14)', () => {
