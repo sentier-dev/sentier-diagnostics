@@ -625,8 +625,10 @@ cap for the body, as sentier-bafu does:
 page that holds a measure).
 
 `sentier-diagnostics page FILE --out FOLDER` writes a page of its own: `index.html` with
-the body in it, the two assets, the frame of the Sentier sites, and `standalone.css`. The
-frame is `style.css`, the style sheet every Sentier site shares, with its font and the
+the body in it, in a card of the frame, the two assets, the frame of the Sentier sites, and
+`standalone.css`. The body has a ground of its own (`--surface`) and no margin inside it, so
+a site whose ground is another holds it in a card too. The frame is `style.css`, the style
+sheet every Sentier site shares, with its font and the
 font's licence in `assets/`: copies taken from sentier-bafu, the frame's source, recorded
 with their checksums in `site/shared.json`, never edited here and shipped in the package as
 they are (`page.frame()`). It sets the tokens, the font and the ground, so that the body

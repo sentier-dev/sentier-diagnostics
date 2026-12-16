@@ -234,7 +234,9 @@ def write(
         )
     name = html.escape(data["title"], quote=False)
     page = _read("index.html")
-    page = page.replace("<!--title-->", name, 1).replace("<!--body-->", f"<h1>{name}</h1>\n{inner}", 1)
+    # the body has a ground of its own and no margin inside it: on the frame's paper, a card holds it
+    shown = f'<h1>{name}</h1>\n<div class="card">\n{inner}\n</div>'
+    page = page.replace("<!--title-->", name, 1).replace("<!--body-->", shown, 1)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     source = resources.files(__package__) / "page"
