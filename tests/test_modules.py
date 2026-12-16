@@ -770,7 +770,9 @@ class Page(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             where = page.write(example.build(), Path(folder), {"p01-fix-1.json": example.wheat_breakdown()})
             names = sorted(p.name for p in where.parent.iterdir())
-            self.assertEqual(names, ["diagnostics.css", "diagnostics.js", "index.html", "standalone.css"])
+            self.assertEqual(
+                names, ["assets", "diagnostics.css", "diagnostics.js", "index.html", "standalone.css", "style.css"]
+            )
 
 
 class Command(unittest.TestCase):

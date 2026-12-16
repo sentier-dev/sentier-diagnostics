@@ -622,9 +622,18 @@ cap for the body, as sentier-bafu does:
 page that holds a measure).
 
 `sentier-diagnostics page FILE --out FOLDER` writes a page of its own: `index.html` with
-the body in it, the two assets, and `standalone.css`, which sets the tokens and font a site
-would. It opens from disk; no build step, no server, no network, no font or script from
-elsewhere. Where the file names a matrix that lies beside it, the page writes it as
+the body in it, the two assets, the frame of the Sentier sites, and `standalone.css`. The
+frame is `style.css`, the style sheet every Sentier site shares, with its font and the
+font's licence in `assets/`: copies taken from sentier-bafu, the frame's source, recorded
+with their checksums in `site/shared.json`, never edited here and shipped in the package as
+they are (`page.frame()`). It sets the tokens, the font and the ground, so that the body
+looks as it does in a Sentier site, and the page is light only (`color-scheme: light`, and
+the same in a `<meta>`): no style sheet of the package follows a dark setting of the
+reader's system, and a test holds it. `standalone.css` holds the page's layout and sets no
+colour; `diagnostics.css` takes the frame's tokens as it takes any site's. With no index
+colour of a site, the accent is the frame's own, the brand's green. The page opens from
+disk; no build step, no server, no network, no font or script from elsewhere. Where the
+file names a matrix that lies beside it, the page writes it as
 `matrix.js`, which loads from disk too: it adds the matrix to a list,
 `SENTIER_DIAGNOSTICS_MATRICES`, with the address it was loaded from, and a page takes the
 entry of the script it names and no other, so that several pages in one document each take

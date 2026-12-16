@@ -1,0 +1,2 @@
+# The frame of the Sentier sites, which setup.py puts into the package, and its record.
+include site/style.css site/assets/nunito-latin.woff2 site/assets/OFL.txt site/shared.json

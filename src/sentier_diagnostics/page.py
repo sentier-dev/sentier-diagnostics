@@ -7,10 +7,13 @@ element and sets no font and nothing on `:root` or `body`; its colours take the 
 (`--ink`, `--line`, `--surface` ...) where the site sets them.
 
 `write(data, folder)` writes a page of its own: `index.html` with the body in it, the two
-assets and `standalone.css`, which sets the tokens and font a site would. It opens from disk
-by a double click and needs no server and no network. A local file may name its matrix of
-every item (`chain.build_with_matrix`); given it, `write` puts it beside the page as
-`matrix.js`, which the page loads after it has drawn. Given a file of fixes (SPEC 16), it
+assets, the frame of the Sentier sites (`frame()`: `style.css`, the style sheet every
+Sentier site shares, and its font) and `standalone.css`, the page's own layout. The frame
+sets the tokens, the font and the ground, as a Sentier site does around the body, light
+only; `standalone.css` sets no colour. It opens from disk by a double click and needs no
+server and no network. A local file may name its matrix of every item
+(`chain.build_with_matrix`); given it, `write` puts it beside the page as `matrix.js`,
+which the page loads after it has drawn. Given a file of fixes (SPEC 16), it
 puts that beside the page as `fixes.js`, and the page offers any set of those fixes beside
 the steps of the chain.
 
@@ -36,8 +39,14 @@ from . import matrix as matrix_format
 
 #: What a site copies into its assets to hold the body.
 ASSETS = ("diagnostics.js", "diagnostics.css")
-#: What a page of its own adds: its frame and the template of the body.
+#: What a page of its own adds: its page, its own layout and the template of the body.
 STANDALONE = ("index.html", "standalone.css")
+#: The frame a page of its own wears, by the names the page links them under beside
+#: `index.html`: the style sheet every Sentier site shares, its font and the font's licence.
+#: They are copies that `scripts/shared_files.py` took from sentier-bafu into `site/` and
+#: recorded in `site/shared.json`; never edited here. The build puts them into the package
+#: as they are, under `page/frame/` (setup.py, which names the same files).
+FRAME = ("style.css", "assets/nunito-latin.woff2", "assets/OFL.txt")
 TEMPLATE = "body.html"
 MATRIX_SCRIPT = "matrix.js"
 FIXES_SCRIPT = "fixes.js"
@@ -102,6 +111,21 @@ def assets(standalone: bool = False) -> dict[str, Path]:
     source = resources.files(__package__) / "page"
     names = ASSETS + ((*STANDALONE, TEMPLATE) if standalone else ())
     return {name: Path(str(source / name)) for name in names}
+
+
+def frame() -> dict[str, Path]:
+    """The files of the frame a page of its own wears (`FRAME`), by name: the copies the
+    installed package holds (`page/frame/`), or, run from a checkout of this repository, the
+    shared copies in its `site/`. A package built without them is refused, by name."""
+    shipped = resources.files(__package__) / "page" / "frame"
+    checkout = Path(__file__).resolve().parent.parent.parent / "site"
+    for folder in (shipped, checkout):
+        if all((folder / name).is_file() for name in FRAME):
+            return {name: Path(str(folder / name)) for name in FRAME}
+    raise RuntimeError(
+        f"the frame of the page ({', '.join(FRAME)}) is neither in the package ({shipped}) nor in "
+        f"a checkout ({checkout}): the package was built without it"
+    )
 
 
 def _checked(data: Mapping, breakdowns: Mapping[str, Mapping]) -> None:
@@ -227,6 +251,9 @@ def write(
     for one in (*ASSETS, "standalone.css"):
         with resources.as_file(source / one) as path:
             shutil.copyfile(path, folder / one)
+    for one, path in frame().items():  # as they are: the page links style.css, which loads its font
+        (folder / one).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, folder / one)
     (folder / "index.html").write_text(page, encoding="utf-8")
     # the matrix or fixes of an earlier page, which this one does not name, are taken away
     for name, text in ((MATRIX_SCRIPT, script), (FIXES_SCRIPT, fixes_text)):

@@ -13,9 +13,9 @@ sentier-agribalyse and others):
   what it claimed to move, with the whole difference split between the steps (exactly, up
   to the rounding the page shows) and what nothing explains named;
 - a page that shows it: a frameless body a site holds in its own page, with a style
-  scoped to it that takes the site's tokens, or a page of its own with no build step, no
-  server and no network; a local file can carry a matrix of every item, which the page
-  loads after it has drawn.
+  scoped to it that takes the site's tokens, or a page of its own in the frame of the
+  Sentier sites, light only, with no build step, no server and no network; a local file
+  can carry a matrix of every item, which the page loads after it has drawn.
 
 The published results are checked once, at the start (step 0). Every later step is
 compared with the step before it.

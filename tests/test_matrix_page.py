@@ -186,9 +186,8 @@ class Body(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             where = page.write(data, Path(folder), None, full)
             names = sorted(p.name for p in where.parent.iterdir())
-            self.assertEqual(
-                names, ["diagnostics.css", "diagnostics.js", "index.html", "matrix.js", "standalone.css"]
-            )
+            written = ["diagnostics.css", "diagnostics.js", "index.html", "matrix.js", "standalone.css"]
+            self.assertEqual(names, sorted([*written, "assets", "style.css"]))  # the frame too
             text = where.read_text(encoding="utf-8")
             root = next(a for t, a in tags_of(text) if "data-sentier-diagnostics" in a)
             self.assertEqual(root["data-sd-matrix"], "matrix.js")
@@ -295,9 +294,14 @@ class ScopedStyle(unittest.TestCase):
             self.assertEqual(tokens.get(mine), theirs)
 
     def test_the_frame_of_a_page_of_its_own_is_apart(self):
-        frame = page.assets(standalone=True)["standalone.css"].read_text(encoding="utf-8")
-        self.assertIn(":root", frame)
-        self.assertNotIn(".sentier-diagnostics", frame)
+        """The tokens of a page of its own are the frame's, the shared style.css; its own
+        layout, standalone.css, sets none. Neither holds a rule of the body."""
+        own = page.assets(standalone=True)["standalone.css"].read_text(encoding="utf-8")
+        shared = page.frame()["style.css"].read_text(encoding="utf-8")
+        self.assertIn(":root", shared)
+        self.assertNotIn(":root", re.sub(r"/\*.*?\*/", "", own, flags=re.DOTALL))
+        for sheet in (own, shared):
+            self.assertNotIn(".sentier-diagnostics", sheet)
 
 
 class Command(unittest.TestCase):
