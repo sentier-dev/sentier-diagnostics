@@ -29,7 +29,8 @@ builds the package, installs it into a fresh environment and runs it from there.
 The page of its own wears the frame of the Sentier sites: `site/style.css`, its font, and
 the other files `site/shared.json` lists. They are copies from sentier-bafu and are never
 edited here; a change to them is a pull request to sentier-dev/sentier-bafu. Once it is
-merged there, take its commit here, in a pull request of its own:
+merged there, take its commit here, in a pull request of its own. (The copy taken in #61
+is from a fork's branch, not from sentier-dev main; issue #66 takes it again.)
 
 ```bash
 python3 scripts/shared_files.py take ../sentier-bafu --commit COMMIT
