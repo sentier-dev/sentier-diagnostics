@@ -14,8 +14,8 @@ under sentier-bafu's MIT notice, below, except:
   Authors (https://github.com/googlefonts/nunito), under the SIL Open Font License 1.1,
   see site/assets/OFL.txt;
 - the Départ de Sentier logo (site/assets/dds-logo.svg) and the favicon
-  (site/assets/favicon-32x32.png), which is adapted from it: the logo's mark, cut square
-  and scaled to 32 pixels. The logo is by Sylvain Prevost
+  (site/assets/favicon-32x32.png), which is adapted from it: the logo's whole mark,
+  widened to a square and scaled to 32 pixels. The logo is by Sylvain Prevost
   (https://github.com/Depart-de-Sentier/dds-logo), and Départ de Sentier and Sylvain
   Prevost license it under CC BY 4.0.
 
