@@ -1,6 +1,23 @@
 sentier-diagnostics
 Copyright (c) 2026 Départ de Sentier. MIT licence: see LICENSE.
 
+The frame of the Sentier sites is copied unchanged from sentier-bafu
+(https://github.com/sentier-dev/sentier-bafu), at the commit site/shared.json records:
+site/style.css and site/assets/, and scripts/shared_files.py, scripts/check_frame.py and
+scripts/sitebuild/theme.py. The package ships style.css, the font and the font's licence
+under sentier_diagnostics/page/frame/. They are under sentier-bafu's MIT notice, below,
+except:
+
+- the Nunito font (site/assets/nunito-latin.woff2): Copyright 2014 The Nunito Project
+  Authors (https://github.com/googlefonts/nunito), under the SIL Open Font License 1.1,
+  see site/assets/OFL.txt;
+- the Départ de Sentier logo (site/assets/dds-logo.svg): by Sylvain Prevost
+  (https://github.com/Depart-de-Sentier/dds-logo), under CC BY 4.0;
+- the favicon (site/assets/favicon-32x32.png), which keeps the terms it has in
+  sentier-bafu.
+
+The package ships neither the logo nor the favicon.
+
 Parts of this package are adapted from sentier-bafu
 (https://github.com/sentier-dev/sentier-bafu): the classes of a pair of results, the
 claims and verdicts, the bands and the floor of `scripts/runrecord/before_after.py` and

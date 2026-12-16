@@ -347,8 +347,8 @@ class PageWithFixes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             where = page.write(one["data"], Path(folder), None, one["matrix"], one["fixes"])
             self.assertEqual(sorted(p.name for p in where.parent.iterdir()),
-                             ["diagnostics.css", "diagnostics.js", "fixes.js", "index.html", "matrix.js",
-                              "standalone.css"])  # fmt: skip
+                             ["assets", "diagnostics.css", "diagnostics.js", "fixes.js", "index.html",
+                              "matrix.js", "standalone.css", "style.css"])  # fmt: skip
             self.assertRegex(where.read_text(encoding="utf-8"), r'data-sd-fixes="fixes\.js"')
             script = (where.parent / "fixes.js").read_text(encoding="utf-8")
             # an entry of the list, as matrix.js is: the address of the script, and the file
