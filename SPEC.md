@@ -124,7 +124,7 @@ A file says `"format": "sentier-diagnostics/1"`. The reader is strict: it refuse
 it does not know and any other format, and says which format it read
 (`format 'sentier-diagnostics/2': this reader knows sentier-diagnostics/1 only`). So every
 change to the keys, and every change to what a class means, is a new major version. There
-are no minor versions. The package version (`0.1.0`) is separate; a later package may read
+are no minor versions. The package version (`0.2.0`) is separate; a later package may read
 several majors.
 
 Files of `sentier/before-after/1` and `/2` (sentier-bafu) are not read. Section 13 says
@@ -154,7 +154,7 @@ control characters, bounded lengths.
 | `items_count` | `{all, qualifying, listed, not_listed}` |
 | `explanations` | Section 8 |
 | `notes` | Up to 20 texts |
-| `made_by` | `"sentier-diagnostics 0.1.0"` |
+| `made_by` | `"sentier-diagnostics 0.2.0"` |
 | `matrix` | Optional. `{"file": name, "items": n}`: the full matrix of every item, a second file beside this one (section 4.5); null or absent for none. Only a local file of items names one, and `items` is `items_count.all` |
 
 A **block** counts one indicator in one step, or over the whole way:

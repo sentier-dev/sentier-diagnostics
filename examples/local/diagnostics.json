@@ -1158,7 +1158,7 @@
  "notes": [
   "A made-up example: nobody's data."
  ],
- "made_by": "sentier-diagnostics 0.1.0",
+ "made_by": "sentier-diagnostics 0.2.0",
  "matrix": {
   "file": "matrix.json",
   "items": 10
