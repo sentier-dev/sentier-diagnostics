@@ -197,6 +197,39 @@ class Written(unittest.TestCase):
             sheets = [a["href"] for t, a in tags if t == "link" and a.get("rel") == "stylesheet"]
             self.assertEqual(sheets, ["style.css", "standalone.css", "diagnostics.css"])
 
+    def test_the_body_lies_in_a_card_of_the_frame(self):
+        """The body's ground is the frame's `--surface` and the page's is its paper: without a
+        card the text ends where the ground does."""
+        with tempfile.TemporaryDirectory() as folder:
+            tags = tags_of(page.write(example.build(), Path(folder)).read_text(encoding="utf-8"))
+        shown = [(tag, attrs.get("class")) for tag, attrs in tags]
+        at = shown.index(("div", "sentier-diagnostics"))
+        self.assertEqual(shown[at - 2 : at], [("h1", None), ("div", "card")])
+        self.assertRegex(bare(page.frame()["style.css"].read_text(encoding="utf-8")), r"\.card \{[^}]*padding:")
+
+    def test_the_frame_styles_no_class_of_the_body(self):
+        """A class the body shares with the frame takes the frame's rule: `aside` once gave the
+        legend and the bars of the distributions the margin of a site's side note."""
+        folder = page.assets(standalone=True)
+        own = set(re.findall(r"\.([a-zA-Z][\w-]*)", bare(folder["diagnostics.css"].read_text(encoding="utf-8"))))
+        for said in re.findall(r'class="([^"]*)"', folder["body.html"].read_text(encoding="utf-8")):
+            own.update(said.split())
+        for said in re.findall(r"cls: ?([^,}]+)", folder["diagnostics.js"].read_text(encoding="utf-8")):
+            own.update(name for text in re.findall(r"(?<!== )'([^']*)'", said) for name in text.split())
+        self.assertIn("sd-bin-aside", own)
+        self.assertIn("sd-legend", own)
+        framed = set(re.findall(r"\.([a-zA-Z][\w-]*)", bare(page.frame()["style.css"].read_text(encoding="utf-8"))))
+        self.assertIn("card", framed)
+        self.assertEqual(own & framed, set())
+
+    def test_a_menu_of_the_body_keeps_its_arrow_in_the_frame(self):
+        """The frame takes the native arrow of a menu away and draws one; the body's ground
+        covers that one, so the body gives the native one back."""
+        self.assertRegex(bare(page.frame()["style.css"].read_text(encoding="utf-8")), r"select \{[^}]*appearance: none")
+        css = bare(page.assets()["diagnostics.css"].read_text(encoding="utf-8"))
+        menus = "".join(re.findall(r"\) select\s*\{([^{}]*)\}", css))
+        self.assertRegex(menus, r"(?<!-)appearance: auto")
+
     def test_the_frame_loads_nothing_from_elsewhere(self):
         with tempfile.TemporaryDirectory() as folder:
             where = page.write(example.build(), Path(folder))

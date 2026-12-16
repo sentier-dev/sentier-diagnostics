@@ -228,6 +228,9 @@
 .sentier-diagnostics:not(#sd-none):not(#sd-none) select, .sentier-diagnostics:not(#sd-none):not(#sd-none) input, .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-button {
   min-height: 2.25rem; padding: 0.25rem 0.5rem; border: 1px solid var(--sd-line-strong); border-radius: var(--sd-radius);
   background: var(--sd-surface); color: var(--sd-ink); font: inherit; }
+/* a site that draws its own arrow takes the native one away (`appearance: none`), and the ground
+   set above covers the arrow it draws: a menu here keeps the browser's */
+.sentier-diagnostics:not(#sd-none):not(#sd-none) select { -webkit-appearance: auto; appearance: auto; }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) input[type="search"] { width: 100%; }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-button { cursor: pointer; font-weight: 700; }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-button:hover { border-color: var(--sd-accent); color: var(--sd-accent); }
@@ -315,10 +318,10 @@
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-hist { display: flex; align-items: flex-end; gap: 2px; height: 4.5rem; border-bottom: 1px solid var(--sd-line-strong); }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin { flex: 1 1 0; min-width: 0; border-radius: 1px 1px 0 0; }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin.sd-gap { margin-left: 5px; }
-.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin.down, .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-key.down { background: color-mix(in srgb, var(--sd-down) 70%, var(--sd-surface)); }
-.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin.up, .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-key.up { background: color-mix(in srgb, var(--sd-up) 80%, var(--sd-surface)); }
-.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin.mid, .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-key.mid { background: color-mix(in srgb, var(--sd-ink) 72%, var(--sd-surface)); }
-.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin.aside, .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-key.aside { background: var(--sd-noise); background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgba(255, 255, 255, 0.35) 3px 5px); }
+.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-down { background: color-mix(in srgb, var(--sd-down) 70%, var(--sd-surface)); }
+.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-up { background: color-mix(in srgb, var(--sd-up) 80%, var(--sd-surface)); }
+.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-mid { background: color-mix(in srgb, var(--sd-ink) 72%, var(--sd-surface)); }
+.sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-aside { background: var(--sd-noise); background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgba(255, 255, 255, 0.35) 3px 5px); }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-bin-key { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.35em; border-radius: 2px; vertical-align: -0.05em; }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-axis { display: flex; gap: 2px; margin-top: 0.2rem; font-size: 0.7rem; line-height: 1.2; color: var(--sd-muted); white-space: nowrap; }
 .sentier-diagnostics:not(#sd-none):not(#sd-none) .sd-axis > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: clip; }
