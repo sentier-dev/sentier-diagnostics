@@ -1,14 +1,12 @@
 sentier-diagnostics
 Copyright (c) 2026 Départ de Sentier. MIT licence: see LICENSE.
 
-The frame of the Sentier sites is copied unchanged from sentier-bafu: site/style.css and
-site/assets/, and scripts/shared_files.py, scripts/check_frame.py and
-scripts/sitebuild/theme.py. The commit, which site/shared.json records, is 3a58729 of the
-branch eaternity/integration of the fork https://github.com/mklarmann/sentier-bafu. It is
-not yet on the main branch of https://github.com/sentier-dev/sentier-bafu, the frame's
-source, and the frame is taken again from there once it is (issue #66). The package ships
-style.css, the font and the font's licence under sentier_diagnostics/page/frame/. They are
-under sentier-bafu's MIT notice, below, except:
+The frame of the Sentier sites is copied unchanged from sentier-bafu
+(https://github.com/sentier-dev/sentier-bafu), at the commit of its main branch that
+site/shared.json records: site/style.css and site/assets/, and scripts/shared_files.py,
+scripts/check_frame.py and scripts/sitebuild/theme.py. The package ships style.css, the
+font and the font's licence under sentier_diagnostics/page/frame/. They are under
+sentier-bafu's MIT notice, below, except:
 
 - the Nunito font (site/assets/nunito-latin.woff2): Copyright 2014 The Nunito Project
   Authors (https://github.com/googlefonts/nunito), under the SIL Open Font License 1.1,
