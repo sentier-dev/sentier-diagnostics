@@ -7,10 +7,6 @@ copies from sentier-dev/sentier-bafu, the frame's source: `site/style.css`, its 
 the font's licence in `site/assets/`, and the other files `site/shared.json` lists with
 their checksums.
 
-The copy that #61 took is the one exception to the rule below. Its commit, 3a58729, is on
-the branch `eaternity/integration` of the fork mklarmann/sentier-bafu, not yet on
-sentier-dev/sentier-bafu's main. Issue #66 takes the frame again from there.
-
 - The copies stay as they were taken; never edit them here. A change to the frame is a
   pull request to sentier-dev/sentier-bafu. Once it is merged, take its commit here in a
   pull request of its own: `python3 scripts/shared_files.py take ../sentier-bafu --commit COMMIT`.

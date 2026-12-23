@@ -43,6 +43,12 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def same(data, wanted):
+    """Whether a file is the one of a checksum. Git on Windows may check a text file out with
+    other line endings (core.autocrlf): that is the same file."""
+    return wanted in (sha256(data), sha256(data.replace(b"\r\n", b"\n")))
+
+
 def read_manifest(root=ROOT):
     return json.loads((Path(root) / MANIFEST).read_text(encoding="utf-8"))
 
@@ -80,7 +86,7 @@ def problems(root=ROOT):
         path = root / name
         if not path.is_file():
             found.append(f"{name}: missing")
-        elif sha256(path.read_bytes()) != wanted:
+        elif not same(path.read_bytes(), wanted):
             found.append(f"{name}: differs from the file of commit {manifest['commit'][:7]}")
     for folder in manifest.get("folders", ()):
         for path in sorted((root / folder).glob("*")):
